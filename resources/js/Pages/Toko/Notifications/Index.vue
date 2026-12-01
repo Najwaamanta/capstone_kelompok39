@@ -70,11 +70,14 @@ const getNotificationIcon = (tipe) => {
 
 const getNotificationBadgeColor = (tipe) => {
     switch (tipe) {
+        case 'qc_rework':
+            return 'bg-amber-100 text-amber-800 border-amber-300';
         case 'negosiasi_masuk':
             return 'bg-orange-50 text-orange-600 border-orange-200';
         case 'pesanan_baru':
             return 'bg-blue-50 text-blue-600 border-blue-200';
         case 'hasil_qc':
+        case 'qc_lulus':
             return 'bg-emerald-50 text-emerald-600 border-emerald-200';
         default:
             return 'bg-[#FDF1F3] text-[#7A1228] border-[#F7D6DC]';
@@ -147,11 +150,13 @@ const getNotificationBadgeColor = (tipe) => {
                     v-for="item in notifications.data"
                     :key="item.id"
                     @click="handleNotificationClick(item)"
-                    class="bg-white rounded-2xl p-4 md:p-5 border transition-all cursor-pointer hover:shadow-md flex items-start gap-4 group"
+                    class="rounded-2xl p-4 md:p-5 border transition-all cursor-pointer hover:shadow-md flex items-start gap-4 group"
                     :class="[
-                        item.dibaca
-                            ? 'border-slate-200/80 hover:border-slate-300'
-                            : 'border-[#F7D6DC] bg-[#FDF1F3]/20 shadow-xs'
+                        item.tipe === 'qc_rework'
+                            ? 'bg-amber-50 border-amber-300 shadow-xs'
+                            : item.dibaca
+                            ? 'bg-white border-slate-200/80 hover:border-slate-300'
+                            : 'bg-[#FDF1F3]/20 border-[#F7D6DC] shadow-xs'
                     ]"
                 >
                     <!-- Type Icon -->

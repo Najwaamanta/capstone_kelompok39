@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Toko;
 
 use App\Http\Controllers\Controller;
+use App\Models\Apparel;
 use App\Models\AppNotification;
 use App\Models\Konveksi;
 use App\Models\Order;
@@ -22,7 +23,7 @@ class TokoOrderController extends Controller
         Carbon::setLocale('id');
 
         $query = Order::with(['konveksi', 'stages', 'negotiations.proposer', 'histories.user'])
-            ->latest();
+            ->orderByPriority();
 
         // Search ID Pesanan, Customer, Kode Seri
         if ($search = $request->input('search')) {
@@ -79,6 +80,7 @@ class TokoOrderController extends Controller
 
         $nextOrderId = Order::generateNextOrderId();
         $konveksis = Konveksi::orderBy('nama')->get(['id', 'nama']);
+        $apparels = Apparel::with('material:id,nama,stok,satuan')->orderBy('kode')->get();
 
         return Inertia::render('Toko/Orders/Index', [
             'orders' => $orders,
@@ -88,6 +90,7 @@ class TokoOrderController extends Controller
             ],
             'next_order_id' => $nextOrderId,
             'konveksis' => $konveksis,
+            'apparels' => $apparels,
         ]);
     }
 
@@ -115,12 +118,17 @@ class TokoOrderController extends Controller
         try {
             // Generate ID otomatis (ORD-YYMM-XXX)
             $idPesanan = Order::generateNextOrderId();
+            $apparel = Apparel::where('kode', $validated['kode_seri'])->first();
+            $kebutuhanKain = $apparel ? round($validated['jumlah'] * $apparel->kebutuhan_per_pcs, 2) : null;
 
             $order = Order::create([
                 'id_pesanan' => $idPesanan,
                 'nama_customer' => $validated['nama_customer'],
                 'kode_seri' => $validated['kode_seri'],
+                'apparel_id' => $apparel?->id,
                 'jumlah' => $validated['jumlah'],
+                'kebutuhan_kain' => $kebutuhanKain,
+                'stok_dikurangi' => false,
                 'target_selesai' => $validated['target_selesai'],
                 'estimasi_gudang' => null,
                 'konveksi_id' => null, // Tempat konveksi ditetapkan oleh Admin Gudang

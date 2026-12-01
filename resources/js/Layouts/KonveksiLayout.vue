@@ -34,7 +34,7 @@ const page = usePage();
 const authUser = computed(() => page.props.auth?.user);
 const unreadNotificationCount = computed(() => {
     if (props.unreadCount !== undefined) return props.unreadCount;
-    return page.props.unreadNotificationCount ?? 2;
+    return page.props.unreadNotificationsCount ?? 0;
 });
 
 // Floating Toast Notification System
@@ -422,7 +422,7 @@ const handleLogout = () => {
         >
             <div
                 v-if="activeToast"
-                class="fixed bottom-5 right-5 z-50 max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-start gap-3.5"
+                class="fixed bottom-5 right-5 z-[9999] max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-start gap-3.5"
             >
                 <div
                     :class="[

@@ -7,8 +7,7 @@ import {
     CheckCircle2,
     X,
     Eye,
-    EyeOff,
-    ShieldCheck
+    EyeOff
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -16,27 +15,20 @@ const props = defineProps({
         type: Object,
         required: true,
     },
-    accountSince: {
-        type: String,
-        default: 'Januari 2025',
-    },
 });
 
-// Form Informasi Pribadi
 const personalForm = useForm({
-    name: props.user.name || 'Siti Rahma',
-    email: props.user.email || 'siti@liliebelle.co.id',
-    phone: props.user.phone || '0812 3456 7890',
+    name: props.user.name || '',
+    email: props.user.email || '',
+    phone: props.user.phone || '',
 });
 
-// Form Ubah Kata Sandi
 const passwordForm = useForm({
     current_password: '',
     password: '',
     password_confirmation: '',
 });
 
-// State Pop-up Modals
 const showPasswordModal = ref(false);
 const showSuccessModal = ref(false);
 const successMessage = ref('');
@@ -53,6 +45,12 @@ const submitPersonalForm = () => {
             showSuccessModal.value = true;
         },
     });
+};
+
+const openPasswordModal = () => {
+    passwordForm.reset();
+    passwordForm.clearErrors();
+    showPasswordModal.value = true;
 };
 
 const submitPasswordForm = () => {
@@ -79,7 +77,6 @@ const closePasswordModal = () => {
     <Head title="Profil Pengguna - Admin Konveksi" />
 
     <KonveksiLayout title="Profil">
-        <!-- Page Header matching screenshot exactly -->
         <div class="mb-6">
             <h1 class="text-3xl font-extrabold text-[#1F2937] tracking-tight">
                 Profil pengguna
@@ -89,49 +86,38 @@ const closePasswordModal = () => {
             </p>
         </div>
 
-        <!-- Upper Profile Grid (Left Avatar Card & Right Form Card) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <!-- Left Card: Avatar & User Identity (~35%) -->
+            <!-- Left Card: Avatar & User Identity -->
             <div class="lg:col-span-4 bg-white rounded-2xl p-8 border border-[#F0E6E8] shadow-xs flex flex-col items-center justify-center text-center">
-                <!-- Large Round Avatar with Initials -->
                 <div class="w-24 h-24 rounded-full bg-[#F6E5E8] text-[#7A1228] font-bold text-2xl flex items-center justify-center mb-4 border border-[#F2D0D8]">
-                    {{ user.initials || 'SR' }}
+                    {{ user.initials || 'AK' }}
                 </div>
 
-                <!-- User Name -->
                 <h2 class="text-lg font-bold text-[#1F2937]">
                     {{ user.name }}
                 </h2>
 
-                <!-- Role Badge with Dot -->
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F1F3F5] text-[#495057] text-xs font-medium mt-2">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#868E96]"></span>
                     <span>{{ user.role_label || 'Admin Konveksi' }}</span>
                 </div>
 
-                <!-- Account Active Since Subtext -->
                 <p class="text-xs text-[#9E8B90] mt-6">
-                    Akun aktif sejak {{ accountSince }}
+                    Akun aktif sejak {{ user.formatted_created_at || 'Januari 2025' }}
                 </p>
             </div>
 
-            <!-- Right Card: Form Informasi Pribadi (~65%) -->
+            <!-- Right Card: Form Informasi Pribadi -->
             <div class="lg:col-span-8 bg-white rounded-2xl border border-[#F0E6E8] shadow-xs flex flex-col justify-between overflow-hidden">
                 <form @submit.prevent="submitPersonalForm" class="flex-1 flex flex-col justify-between">
                     <div>
-                        <!-- Header Section -->
                         <div class="p-6 pb-4 border-b border-[#F0E6E8]">
                             <h3 class="text-base font-bold text-[#1F2937]">
                                 Informasi pribadi
                             </h3>
-                            <p class="text-xs text-[#8E7E84] mt-0.5">
-                                Pastikan informasi kontak Anda tetap terkini.
-                            </p>
                         </div>
 
-                        <!-- 2x2 Form Fields Grid -->
                         <div class="p-6 grid grid-cols-1 sm:grid-cols-2 gap-5">
-                            <!-- Nama Lengkap -->
                             <div>
                                 <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
                                     Nama lengkap
@@ -147,7 +133,6 @@ const closePasswordModal = () => {
                                 </p>
                             </div>
 
-                            <!-- Alamat Email -->
                             <div>
                                 <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
                                     Alamat email
@@ -163,7 +148,6 @@ const closePasswordModal = () => {
                                 </p>
                             </div>
 
-                            <!-- Nomor Telepon -->
                             <div>
                                 <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
                                     Nomor telepon
@@ -179,7 +163,6 @@ const closePasswordModal = () => {
                                 </p>
                             </div>
 
-                            <!-- Peran (Read-only) -->
                             <div>
                                 <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
                                     Peran
@@ -194,12 +177,11 @@ const closePasswordModal = () => {
                         </div>
                     </div>
 
-                    <!-- Bottom Right Action: Simpan Perubahan -->
                     <div class="px-6 py-4 border-t border-[#F0E6E8] flex justify-end">
                         <button
                             type="submit"
                             :disabled="personalForm.processing"
-                            class="px-5 py-2.5 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors disabled:opacity-60 shadow-xs"
+                            class="px-5 py-2.5 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors disabled:opacity-60 shadow-xs cursor-pointer"
                         >
                             {{ personalForm.processing ? 'Menyimpan...' : 'Simpan perubahan' }}
                         </button>
@@ -208,22 +190,19 @@ const closePasswordModal = () => {
             </div>
         </div>
 
-        <!-- Lower Card: Keamanan Akun (matching Image 2) -->
+        <!-- Lower Card: Keamanan Akun -->
         <div class="mt-6 bg-white rounded-2xl border border-[#F0E6E8] shadow-xs overflow-hidden">
             <div class="p-6 pb-4 border-b border-[#F0E6E8]">
                 <h3 class="text-base font-bold text-[#1F2937]">
                     Keamanan akun
                 </h3>
-                <p class="text-xs text-[#8E7E84] mt-0.5">
-                    Kata sandi tidak pernah ditampilkan dalam bentuk teks biasa.
-                </p>
             </div>
 
             <div class="p-6">
                 <button
                     type="button"
-                    @click="showPasswordModal = true"
-                    class="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-xs font-bold text-[#1F2937] hover:bg-[#FDF1F3] hover:border-[#7A1228] hover:text-[#7A1228] transition-colors flex items-center gap-2 shadow-2xs"
+                    @click="openPasswordModal"
+                    class="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-xs font-bold text-[#1F2937] hover:bg-[#FDF1F3] hover:border-[#7A1228] hover:text-[#7A1228] transition-colors flex items-center gap-2 shadow-2xs cursor-pointer"
                 >
                     <Lock class="w-4 h-4 text-[#5A4B50]" />
                     <span>Ubah kata sandi</span>
@@ -236,8 +215,7 @@ const closePasswordModal = () => {
             v-if="showPasswordModal"
             class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
         >
-            <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#F0E6E8] animate-in fade-in zoom-in-95">
-                <!-- Header -->
+            <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#F0E6E8]">
                 <div class="flex items-center justify-between pb-4 border-b border-[#F0E6E8]">
                     <div class="flex items-center gap-2.5">
                         <div class="w-9 h-9 rounded-xl bg-[#FDF1F3] text-[#7A1228] flex items-center justify-center shrink-0">
@@ -255,15 +233,13 @@ const closePasswordModal = () => {
                     <button
                         type="button"
                         @click="closePasswordModal"
-                        class="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                        class="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
                     >
                         <X class="w-5 h-5" />
                     </button>
                 </div>
 
-                <!-- Form -->
                 <form @submit.prevent="submitPasswordForm" class="py-4 space-y-4">
-                    <!-- Kata Sandi Saat Ini -->
                     <div>
                         <label class="block text-xs font-semibold text-[#1F2937] mb-1">
                             Kata Sandi Saat Ini
@@ -279,7 +255,7 @@ const closePasswordModal = () => {
                             <button
                                 type="button"
                                 @click="showCurrentPassword = !showCurrentPassword"
-                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                             >
                                 <EyeOff v-if="showCurrentPassword" class="w-4 h-4" />
                                 <Eye v-else class="w-4 h-4" />
@@ -290,7 +266,6 @@ const closePasswordModal = () => {
                         </p>
                     </div>
 
-                    <!-- Kata Sandi Baru -->
                     <div>
                         <label class="block text-xs font-semibold text-[#1F2937] mb-1">
                             Kata Sandi Baru
@@ -306,7 +281,7 @@ const closePasswordModal = () => {
                             <button
                                 type="button"
                                 @click="showNewPassword = !showNewPassword"
-                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                             >
                                 <EyeOff v-if="showNewPassword" class="w-4 h-4" />
                                 <Eye v-else class="w-4 h-4" />
@@ -317,7 +292,6 @@ const closePasswordModal = () => {
                         </p>
                     </div>
 
-                    <!-- Konfirmasi Kata Sandi Baru -->
                     <div>
                         <label class="block text-xs font-semibold text-[#1F2937] mb-1">
                             Konfirmasi Kata Sandi Baru
@@ -333,7 +307,7 @@ const closePasswordModal = () => {
                             <button
                                 type="button"
                                 @click="showConfirmPassword = !showConfirmPassword"
-                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                             >
                                 <EyeOff v-if="showConfirmPassword" class="w-4 h-4" />
                                 <Eye v-else class="w-4 h-4" />
@@ -341,19 +315,18 @@ const closePasswordModal = () => {
                         </div>
                     </div>
 
-                    <!-- Actions -->
                     <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
                         <button
                             type="button"
                             @click="closePasswordModal"
-                            class="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                            class="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="passwordForm.processing"
-                            class="px-4 py-2 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors disabled:opacity-60 shadow-xs"
+                            class="px-4 py-2 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors disabled:opacity-60 shadow-xs cursor-pointer"
                         >
                             {{ passwordForm.processing ? 'Menyimpan...' : 'Perbarui Kata Sandi' }}
                         </button>
@@ -362,32 +335,25 @@ const closePasswordModal = () => {
             </div>
         </div>
 
-        <!-- Pop-Up Modal Sukses Disimpan (sesuai permintaan user) -->
+        <!-- Pop-Up Modal Sukses -->
         <div
             v-if="showSuccessModal"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
         >
-            <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-[#F0E6E8] text-center animate-in zoom-in-95">
-                <!-- Icon Centang Hijau Besar -->
+            <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-[#F0E6E8] text-center">
                 <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 border border-emerald-100 shadow-xs">
                     <CheckCircle2 class="w-9 h-9 stroke-[2.2]" />
                 </div>
-
-                <!-- Judul -->
                 <h3 class="text-lg font-bold text-[#1F2937] mb-1.5">
                     Perubahan Berhasil Disimpan!
                 </h3>
-
-                <!-- Pesan Deskripsi -->
                 <p class="text-xs text-[#6B7280] leading-relaxed mb-6">
                     {{ successMessage }}
                 </p>
-
-                <!-- Tombol Tutup / Mengerti -->
                 <button
                     type="button"
                     @click="showSuccessModal = false"
-                    class="w-full py-2.5 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors shadow-xs"
+                    class="w-full py-2.5 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors shadow-xs cursor-pointer"
                 >
                     Mengerti
                 </button>

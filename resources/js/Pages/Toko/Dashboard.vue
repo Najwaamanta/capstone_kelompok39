@@ -49,6 +49,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    apparels: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const showCreateModal = ref(false);
@@ -288,6 +292,7 @@ const openDetail = (order) => {
         <ModalCreateOrder
             :show="showCreateModal"
             :next-order-id="next_order_id"
+            :apparels="apparels"
             @close="showCreateModal = false"
         />
 

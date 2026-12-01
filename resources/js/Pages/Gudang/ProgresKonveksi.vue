@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import GudangLayout from '@/Layouts/GudangLayout.vue';
 import ModalGudangProgresDetail from '@/Components/ModalGudangProgresDetail.vue';
@@ -19,55 +19,11 @@ const props = defineProps({
     },
 });
 
-// Fallback jika belum ada order aktif di database agar tampilan selalu sesuai mockup Figma
-const fallbackOrders = [
-    {
-        id: 1,
-        id_pesanan: 'ORD-2506-018',
-        nama_customer: 'Maison Aurelia',
-        kode_seri: 'DRS-A17',
-        jumlah: 120,
-        target_selesai: '28 Jun 2025',
-        konveksi_nama: 'Konveksi Sinar Jaya',
-        status: 'dalam_produksi',
-        status_label: 'Produksi Konveksi',
-        progres_persen: 68,
-        stages: [
-            { tahap: 'pemotongan', mulai: '2025-06-20', estimasi_selesai: '2025-06-21', status_tahap: 'selesai' },
-            { tahap: 'sablon', mulai: '2025-06-22', estimasi_selesai: '2025-06-23', status_tahap: 'sedang_dikerjakan' },
-            { tahap: 'konveksi', mulai: '2025-06-24', estimasi_selesai: '2025-06-25', status_tahap: 'belum_dimulai' },
-            { tahap: 'qc_gudang', mulai: '2025-06-26', estimasi_selesai: '2025-06-27', status_tahap: 'belum_dimulai' },
-        ],
-    },
-    {
-        id: 2,
-        id_pesanan: 'ORD-2506-016',
-        nama_customer: 'Ruang Rona',
-        kode_seri: 'KMS-P21',
-        jumlah: 200,
-        target_selesai: '24 Jun 2025',
-        konveksi_nama: 'Konveksi Mekar',
-        status: 'qc_gudang',
-        status_label: 'QC Gudang',
-        progres_persen: 92,
-        stages: [
-            { tahap: 'pemotongan', mulai: '2025-06-18', estimasi_selesai: '2025-06-19', status_tahap: 'selesai' },
-            { tahap: 'sablon', mulai: '2025-06-20', estimasi_selesai: '2025-06-21', status_tahap: 'selesai' },
-            { tahap: 'konveksi', mulai: '2025-06-21', estimasi_selesai: '2025-06-23', status_tahap: 'selesai' },
-            { tahap: 'qc_gudang', mulai: '2025-06-23', estimasi_selesai: '2025-06-24', status_tahap: 'sedang_dikerjakan' },
-        ],
-    },
-];
-
 const displayedOrders = computed(() => {
-    if (props.orders && props.orders.length > 0) {
-        return props.orders;
-    }
-    return fallbackOrders;
+    return props.orders || [];
 });
 
 // Modal Detail State
-import { computed } from 'vue';
 const showDetailModal = ref(false);
 const selectedOrder = ref(null);
 
@@ -90,17 +46,15 @@ const openDetail = (order) => {
                 <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     Progres konveksi
                 </h1>
-                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Pantau tahap produksi dengan status yang sama untuk seluruh peran.
-                </p>
             </div>
 
-            <!-- Grid Kartu Progres Konveksi 2 Kolom Sesuai Figma (Image 1) -->
+            <!-- Grid Kartu Progres Konveksi 2 Kolom -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div
                     v-for="order in displayedOrders"
                     :key="order.id"
-                    class="bg-white rounded-3xl border border-slate-200/80 shadow-2xs p-6 sm:p-7 flex flex-col justify-between hover:shadow-xs transition"
+                    class="rounded-3xl border shadow-2xs p-6 sm:p-7 flex flex-col justify-between hover:shadow-xs transition"
+                    :class="order.is_rework ? 'bg-amber-50 border-amber-300' : 'bg-white border-slate-200/80'"
                 >
                     <div>
                         <!-- Header Kartu: Ikon Baju, ID Pesanan & Pill Status -->

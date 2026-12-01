@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
+import { Head, useForm, router } from '@inertiajs/vue3';
 import GudangLayout from '@/Layouts/GudangLayout.vue';
 import {
     Plus,
@@ -10,54 +10,18 @@ import {
     X
 } from 'lucide-vue-next';
 
-// Data bawaan sesuai gambar Figma
-const initialApparel = [
-    {
-        id: 1,
-        kode: 'DRS-A17',
-        nama: 'Aurelia Midi Dress',
-        bahan: 'Katun Combed 24s',
-        kebutuhan: '2,4 meter / pcs',
+const props = defineProps({
+    apparels: {
+        type: Array,
+        default: () => [],
     },
-    {
-        id: 2,
-        kode: 'BLS-K04',
-        nama: 'Kirana Puff Blouse',
-        bahan: 'Rayon Viscose',
-        kebutuhan: '1,6 meter / pcs',
+    materials: {
+        type: Array,
+        default: () => [],
     },
-    {
-        id: 3,
-        kode: 'KMS-P21',
-        nama: 'Pilar Oversized Shirt',
-        bahan: 'Katun Poplin',
-        kebutuhan: '1,9 meter / pcs',
-    },
-];
-
-const apparelList = ref([]);
-
-// Ambil dari localStorage agar perubahan tersimpan di sesi browser
-onMounted(() => {
-    try {
-        const saved = localStorage.getItem('lilieflow_gudang_apparel');
-        if (saved) {
-            apparelList.value = JSON.parse(saved);
-        } else {
-            apparelList.value = [...initialApparel];
-        }
-    } catch {
-        apparelList.value = [...initialApparel];
-    }
 });
 
-const saveToLocalStorage = () => {
-    try {
-        localStorage.setItem('lilieflow_gudang_apparel', JSON.stringify(apparelList.value));
-    } catch {
-        // Fallback
-    }
-};
+const apparelList = computed(() => props.apparels || []);
 
 // Search Filter
 const searchQuery = ref('');
@@ -67,9 +31,9 @@ const filteredApparel = computed(() => {
     const q = searchQuery.value.toLowerCase();
     return apparelList.value.filter((item) => {
         return (
-            item.kode.toLowerCase().includes(q) ||
-            item.nama.toLowerCase().includes(q) ||
-            item.bahan.toLowerCase().includes(q)
+            (item.kode || '').toLowerCase().includes(q) ||
+            (item.nama || '').toLowerCase().includes(q) ||
+            (item.bahan || '').toLowerCase().includes(q)
         );
     });
 });
@@ -79,34 +43,33 @@ const showModal = ref(false);
 const isEditing = ref(false);
 const editingId = ref(null);
 
-const form = ref({
+const form = useForm({
     kode: '',
     nama: '',
-    bahan: '',
-    kebutuhan: '',
+    material_id: '',
+    kebutuhan_per_pcs: '',
 });
 
 const openAddModal = () => {
     isEditing.value = false;
     editingId.value = null;
-    form.value = {
-        kode: '',
-        nama: '',
-        bahan: '',
-        kebutuhan: '',
-    };
+    form.reset();
+    form.kode = '';
+    form.nama = '';
+    form.material_id = props.materials[0]?.id || '';
+    form.kebutuhan_per_pcs = '';
+    form.clearErrors();
     showModal.value = true;
 };
 
 const openEditModal = (item) => {
     isEditing.value = true;
     editingId.value = item.id;
-    form.value = {
-        kode: item.kode,
-        nama: item.nama,
-        bahan: item.bahan,
-        kebutuhan: item.kebutuhan,
-    };
+    form.kode = item.kode;
+    form.nama = item.nama;
+    form.material_id = item.material_id || '';
+    form.kebutuhan_per_pcs = item.kebutuhan_per_pcs;
+    form.clearErrors();
     showModal.value = true;
 };
 
@@ -115,38 +78,24 @@ const closeModal = () => {
 };
 
 const submitForm = () => {
-    if (!form.value.kode || !form.value.nama) return;
+    if (!form.kode || !form.nama || !form.material_id) return;
 
     if (isEditing.value && editingId.value) {
-        const idx = apparelList.value.findIndex((a) => a.id === editingId.value);
-        if (idx !== -1) {
-            apparelList.value[idx] = {
-                ...apparelList.value[idx],
-                kode: form.value.kode,
-                nama: form.value.nama,
-                bahan: form.value.bahan,
-                kebutuhan: form.value.kebutuhan,
-            };
-        }
+        form.put(`/gudang/apparel/${editingId.value}`, {
+            preserveScroll: true,
+            onSuccess: () => closeModal(),
+        });
     } else {
-        const nextId = apparelList.value.length > 0 ? Math.max(...apparelList.value.map((a) => a.id)) + 1 : 1;
-        apparelList.value.push({
-            id: nextId,
-            kode: form.value.kode,
-            nama: form.value.nama,
-            bahan: form.value.bahan,
-            kebutuhan: form.value.kebutuhan,
+        form.post('/gudang/apparel', {
+            preserveScroll: true,
+            onSuccess: () => closeModal(),
         });
     }
-
-    saveToLocalStorage();
-    closeModal();
 };
 
 const deleteItem = (item) => {
     if (confirm(`Apakah Anda yakin ingin menghapus model apparel "${item.kode} - ${item.nama}"?`)) {
-        apparelList.value = apparelList.value.filter((a) => a.id !== item.id);
-        saveToLocalStorage();
+        router.delete(`/gudang/apparel/${item.id}`, { preserveScroll: true });
     }
 };
 </script>
@@ -325,32 +274,39 @@ const deleteItem = (item) => {
                         </div>
                     </div>
 
-                    <!-- Baris 2: Nama bahan * & Kebutuhan bahan * (2 Kolom) -->
+                    <!-- Baris 2: Pilih Bahan Baku * & Kebutuhan bahan per pcs * (2 Kolom) -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                                Nama bahan <span class="text-rose-500">*</span>
+                                Bahan baku (dari Persediaan) <span class="text-rose-500">*</span>
                             </label>
-                            <input
-                                v-model="form.bahan"
-                                type="text"
+                            <select
+                                v-model="form.material_id"
                                 required
-                                placeholder="Katun Combed 24s"
-                                class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
-                            />
+                                class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition cursor-pointer"
+                            >
+                                <option value="">-- Pilih Bahan Baku --</option>
+                                <option v-for="mat in materials" :key="mat.id" :value="mat.id">
+                                    {{ mat.nama }} (Stok: {{ mat.stok }} {{ mat.satuan }})
+                                </option>
+                            </select>
+                            <span v-if="form.errors.material_id" class="text-[11px] text-rose-600 mt-1 block">{{ form.errors.material_id }}</span>
                         </div>
 
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                                Kebutuhan bahan <span class="text-rose-500">*</span>
+                                Kebutuhan per pcs (meter/satuan) <span class="text-rose-500">*</span>
                             </label>
                             <input
-                                v-model="form.kebutuhan"
-                                type="text"
+                                v-model="form.kebutuhan_per_pcs"
+                                type="number"
+                                step="0.01"
+                                min="0.01"
                                 required
-                                placeholder="2,4 meter / pcs"
+                                placeholder="Contoh: 2.4"
                                 class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
                             />
+                            <span v-if="form.errors.kebutuhan_per_pcs" class="text-[11px] text-rose-600 mt-1 block">{{ form.errors.kebutuhan_per_pcs }}</span>
                         </div>
                     </div>
 

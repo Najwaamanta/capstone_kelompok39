@@ -1,228 +1,228 @@
 <script setup>
-import { ref, computed } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
 import KonveksiLayout from '@/Layouts/KonveksiLayout.vue';
+import JobDetailModal from '@/Components/JobDetailModal.vue';
 import {
-    Factory,
-    Calendar,
-    FileText,
-    ClipboardCheck,
     Bell,
-    CheckCheck
+    CheckCheck,
+    CalendarClock,
+    Package,
+    Layers,
+    CheckCircle2,
+    ChevronRight
 } from 'lucide-vue-next';
 
 const props = defineProps({
     notifications: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        default: () => ({ data: [] }),
+    },
+    tab: {
+        type: String,
+        default: 'semua',
+    },
+    unread_count: {
+        type: Number,
+        default: 0,
+    },
+    total_count: {
+        type: Number,
+        default: 0,
     },
 });
 
-const localNotifications = ref([...props.notifications]);
-const activeTab = ref('semua'); // 'semua' | 'unread'
+const selectedJob = ref(null);
 
-const totalCount = computed(() => localNotifications.value.length);
-const unreadCount = computed(() => localNotifications.value.filter(n => n.is_unread).length);
+const changeTab = (tabName) => {
+    router.get('/konveksi/notifikasi', { tab: tabName }, { preserveState: true });
+};
 
-const filteredNotifications = computed(() => {
-    if (activeTab.value === 'unread') {
-        return localNotifications.value.filter(n => n.is_unread);
+const markAllRead = () => {
+    router.post('/konveksi/notifikasi/mark-all-read', {}, { preserveScroll: true });
+};
+
+const handleNotificationClick = (item) => {
+    if (!item.dibaca) {
+        router.post(`/konveksi/notifikasi/${item.id}/read`, {}, { preserveScroll: true });
     }
-    return localNotifications.value;
-});
-
-const toggleRead = (notif) => {
-    notif.is_unread = !notif.is_unread;
+    if (item.job) {
+        selectedJob.value = item.job;
+    }
 };
 
-const markAllAsRead = () => {
-    localNotifications.value.forEach((notif) => {
-        notif.is_unread = false;
-    });
-};
-
-const getIconConfig = (type) => {
-    switch (type) {
-        case 'factory':
-            return {
-                icon: Factory,
-                wrapperClass: 'bg-[#E0F2FE] text-[#0284C7]',
-            };
-        case 'calendar':
-            return {
-                icon: Calendar,
-                wrapperClass: 'bg-[#FEF3C7] text-[#D97706]',
-            };
-        case 'file':
-            return {
-                icon: FileText,
-                wrapperClass: 'bg-[#FDF1F3] text-[#7A1228]',
-            };
-        case 'qc':
-            return {
-                icon: ClipboardCheck,
-                wrapperClass: 'bg-[#DCFCE7] text-[#16A34A]',
-            };
+const getNotificationIcon = (tipe) => {
+    switch (tipe) {
+        case 'negosiasi_masuk':
+        case 'negosiasi_disetujui':
+            return CalendarClock;
+        case 'pesanan_baru':
+            return Package;
+        case 'hasil_qc':
+        case 'qc_lulus':
+            return CheckCircle2;
         default:
-            return {
-                icon: Bell,
-                wrapperClass: 'bg-[#FDF1F3] text-[#7A1228]',
-            };
+            return Layers;
+    }
+};
+
+const getNotificationBadgeColor = (tipe) => {
+    switch (tipe) {
+        case 'qc_rework':
+            return 'bg-amber-100 text-amber-800 border-amber-300';
+        case 'negosiasi_masuk':
+            return 'bg-orange-50 text-orange-600 border-orange-200';
+        case 'pesanan_baru':
+            return 'bg-blue-50 text-blue-600 border-blue-200';
+        case 'hasil_qc':
+        case 'qc_lulus':
+            return 'bg-emerald-50 text-emerald-600 border-emerald-200';
+        default:
+            return 'bg-[#FDF1F3] text-[#7A1228] border-[#F7D6DC]';
     }
 };
 </script>
 
 <template>
-    <Head title="Notifikasi - Admin Konveksi" />
+    <Head title="Pusat Notifikasi Konveksi" />
 
-    <KonveksiLayout title="Notifikasi" :unread-count="unreadCount">
-        <!-- Main Notification Container matching screenshot exactly -->
-        <div class="bg-white rounded-2xl border border-[#F0E6E8] shadow-xs overflow-hidden">
-            <!-- Tabs Bar Header with "Tandai semua dibaca" Button on the right -->
-            <div class="px-6 pt-5 border-b border-[#F0E6E8] flex items-center justify-between flex-wrap gap-3">
-                <!-- Left: Tabs (Semua & Belum dibaca) -->
-                <div class="flex items-center gap-6">
-                    <!-- Tab: Semua -->
-                    <button
-                        type="button"
-                        @click="activeTab = 'semua'"
-                        :class="[
-                            'pb-3 flex items-center gap-2 text-sm transition-all relative',
-                            activeTab === 'semua'
-                                ? 'font-bold text-[#7A1228]'
-                                : 'font-medium text-[#6B7280] hover:text-[#7A1228]'
-                        ]"
-                    >
-                        <span>Semua</span>
-                        <span
-                            :class="[
-                                'px-2 py-0.5 rounded-full text-xs font-semibold',
-                                activeTab === 'semua'
-                                    ? 'bg-[#FDF1F3] text-[#7A1228]'
-                                    : 'bg-gray-100 text-gray-500'
-                            ]"
-                        >
-                            {{ totalCount }}
-                        </span>
-
-                        <!-- Active Bottom Border Indicator -->
-                        <span
-                            v-if="activeTab === 'semua'"
-                            class="absolute bottom-0 left-0 right-0 h-0.5 bg-[#7A1228] rounded-full"
-                        ></span>
-                    </button>
-
-                    <!-- Tab: Belum dibaca -->
-                    <button
-                        type="button"
-                        @click="activeTab = 'unread'"
-                        :class="[
-                            'pb-3 flex items-center gap-2 text-sm transition-all relative',
-                            activeTab === 'unread'
-                                ? 'font-bold text-[#7A1228]'
-                                : 'font-medium text-[#6B7280] hover:text-[#7A1228]'
-                        ]"
-                    >
-                        <span>Belum dibaca</span>
-                        <span
-                            :class="[
-                                'px-2 py-0.5 rounded-full text-xs font-semibold',
-                                activeTab === 'unread'
-                                    ? 'bg-[#FDF1F3] text-[#7A1228]'
-                                    : 'bg-gray-100 text-gray-500'
-                            ]"
-                        >
-                            {{ unreadCount }}
-                        </span>
-
-                        <!-- Active Bottom Border Indicator -->
-                        <span
-                            v-if="activeTab === 'unread'"
-                            class="absolute bottom-0 left-0 right-0 h-0.5 bg-[#7A1228] rounded-full"
-                        ></span>
-                    </button>
+    <KonveksiLayout title="Pusat Notifikasi" :breadcrumbs="['Notifikasi']">
+        <div class="max-w-4xl mx-auto space-y-6">
+            <!-- Header Bar (Sama Persis dengan Admin Toko) -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-extrabold text-slate-900 tracking-tight">Pemberitahuan & Aktivitas</h2>
+                    <p class="text-xs text-slate-500">Pembaruan real-time terkait penugasan konveksi, jadwal produksi, dan hasil QC</p>
                 </div>
 
-                <!-- Right: Button Tandai semua dibaca -->
                 <button
+                    v-if="unread_count > 0"
                     type="button"
-                    @click="markAllAsRead"
-                    :disabled="unreadCount === 0"
-                    :class="[
-                        'pb-3 flex items-center gap-1.5 text-xs font-semibold transition-all',
-                        unreadCount > 0
-                            ? 'text-[#7A1228] hover:text-[#9A1633] cursor-pointer'
-                            : 'text-gray-400 cursor-not-allowed opacity-50'
-                    ]"
-                    title="Tandai semua notifikasi telah dibaca"
+                    @click="markAllRead"
+                    class="px-4 py-2 bg-white text-[#7A1228] border border-[#F7D6DC] hover:bg-[#FDF1F3] rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
                 >
                     <CheckCheck class="w-4 h-4" />
-                    <span>Tandai semua dibaca</span>
+                    <span>Tandai Semua Dibaca</span>
+                </button>
+            </div>
+
+            <!-- Tab Filter Controls -->
+            <div class="flex items-center gap-2 border-b border-slate-200 text-sm">
+                <button
+                    type="button"
+                    @click="changeTab('semua')"
+                    class="pb-3 px-4 font-semibold transition border-b-2 flex items-center gap-2 cursor-pointer"
+                    :class="tab === 'semua' ? 'border-[#7A1228] text-[#7A1228]' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                >
+                    <span>Semua Notifikasi</span>
+                    <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                        {{ total_count }}
+                    </span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="changeTab('belum_dibaca')"
+                    class="pb-3 px-4 font-semibold transition border-b-2 flex items-center gap-2 cursor-pointer"
+                    :class="tab === 'belum_dibaca' ? 'border-[#7A1228] text-[#7A1228]' : 'border-transparent text-slate-500 hover:text-slate-800'"
+                >
+                    <span>Belum Dibaca</span>
+                    <span
+                        class="px-2 py-0.5 rounded-full text-xs font-bold"
+                        :class="unread_count > 0 ? 'bg-[#7A1228] text-white' : 'bg-slate-100 text-slate-600'"
+                    >
+                        {{ unread_count }}
+                    </span>
                 </button>
             </div>
 
             <!-- Notification Items List -->
-            <div class="divide-y divide-[#F0E6E8]">
-                <div
-                    v-for="notif in filteredNotifications"
-                    :key="notif.id"
-                    @click="toggleRead(notif)"
-                    class="p-6 flex items-start justify-between gap-5 transition-colors hover:bg-[#FDF9FA]/70 cursor-pointer group"
-                >
-                    <!-- Left: Rounded Icon + Texts -->
-                    <div class="flex items-start gap-4 min-w-0 flex-1">
-                        <!-- Icon Box -->
-                        <div
-                            :class="[
-                                'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-transform group-hover:scale-105',
-                                getIconConfig(notif.type).wrapperClass
-                            ]"
-                        >
-                            <component
-                                :is="getIconConfig(notif.type).icon"
-                                class="w-5 h-5 stroke-[2]"
-                            />
-                        </div>
-
-                        <!-- Content Details -->
-                        <div class="min-w-0 flex-1">
-                            <h3 class="text-sm font-bold text-[#1F2937] leading-snug">
-                                {{ notif.title }}
-                            </h3>
-                            <p class="text-xs text-[#6B7280] mt-1 leading-relaxed">
-                                {{ notif.description }}
-                            </p>
-                            <div class="text-[11px] text-[#9CA3AF] mt-2 font-medium">
-                                {{ notif.time_ago }}
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Right: Red Dot Indicator for Unread -->
-                    <div class="shrink-0 self-center pl-2">
-                        <span
-                            v-if="notif.is_unread"
-                            class="w-2 h-2 rounded-full bg-[#7A1228] inline-block"
-                            title="Belum dibaca"
-                        ></span>
-                        <span v-else class="w-2 h-2 inline-block"></span>
-                    </div>
+            <div class="space-y-3">
+                <div v-if="notifications.data.length === 0" class="bg-white rounded-3xl p-12 text-center border border-slate-200/80">
+                    <Bell class="w-12 h-12 text-slate-300 mx-auto mb-2 stroke-1" />
+                    <p class="font-bold text-slate-700 text-sm">Tidak ada notifikasi</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Semua pembaruan pekerjaan Anda sudah terbaca.</p>
                 </div>
 
-                <!-- Empty State -->
                 <div
-                    v-if="filteredNotifications.length === 0"
-                    class="p-16 text-center"
+                    v-for="item in notifications.data"
+                    :key="item.id"
+                    @click="handleNotificationClick(item)"
+                    class="rounded-2xl p-4 md:p-5 border transition-all cursor-pointer hover:shadow-md flex items-start gap-4 group"
+                    :class="[
+                        item.tipe === 'qc_rework'
+                            ? 'bg-amber-50 border-amber-300 shadow-xs'
+                            : item.dibaca
+                            ? 'bg-white border-slate-200/80 hover:border-slate-300'
+                            : 'bg-[#FDF1F3]/20 border-[#F7D6DC] shadow-xs'
+                    ]"
                 >
-                    <div class="w-12 h-12 rounded-2xl bg-[#FDF1F3] text-[#7A1228] flex items-center justify-center mx-auto mb-3">
-                        <Bell class="w-6 h-6" />
+                    <!-- Type Icon -->
+                    <div
+                        class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border"
+                        :class="getNotificationBadgeColor(item.tipe)"
+                    >
+                        <component :is="getNotificationIcon(item.tipe)" class="w-5 h-5" />
                     </div>
-                    <h3 class="text-sm font-bold text-gray-800">Tidak ada notifikasi</h3>
-                    <p class="text-xs text-gray-400 mt-1">
-                        {{ activeTab === 'unread' ? 'Semua notifikasi telah Anda baca.' : 'Belum ada notifikasi di sini.' }}
-                    </p>
+
+                    <!-- Body -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <h4
+                                class="text-sm tracking-tight truncate"
+                                :class="item.dibaca ? 'font-semibold text-slate-800' : 'font-extrabold text-[#7A1228]'"
+                            >
+                                {{ item.judul }}
+                            </h4>
+                            <span class="text-[11px] text-slate-400 shrink-0 font-medium">
+                                {{ item.time_ago }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 leading-relaxed">
+                            {{ item.pesan }}
+                        </p>
+
+                        <div v-if="item.order" class="mt-2.5 flex items-center gap-2">
+                            <span class="font-mono text-[11px] font-bold text-[#7A1228] bg-[#FDF1F3] px-2 py-0.5 rounded-md border border-[#F7D6DC]">
+                                {{ item.order.id_pesanan }}
+                            </span>
+                            <span class="text-xs font-semibold text-slate-700">
+                                {{ item.order.nama_customer }}
+                            </span>
+                            <span class="text-xs text-slate-400 ml-auto flex items-center gap-1 group-hover:text-[#7A1228] font-medium">
+                                Buka Pesanan <ChevronRight class="w-3.5 h-3.5" />
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Unread dot -->
+                    <div v-if="!item.dibaca" class="w-2.5 h-2.5 rounded-full bg-[#7A1228] shrink-0 mt-2"></div>
                 </div>
             </div>
+
+            <!-- Pagination -->
+            <div
+                v-if="notifications.links && notifications.links.length > 3"
+                class="pt-4 flex items-center justify-center gap-1 text-xs"
+            >
+                <template v-for="(link, idx) in notifications.links" :key="idx">
+                    <button
+                        type="button"
+                        v-if="link.url"
+                        @click="router.visit(link.url)"
+                        class="px-3 py-1.5 rounded-lg font-medium border cursor-pointer"
+                        :class="link.active ? 'bg-[#7A1228] text-white border-[#7A1228]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+                        v-html="link.label"
+                    ></button>
+                </template>
+            </div>
         </div>
+
+        <!-- Modal Detail Pekerjaan Konveksi -->
+        <JobDetailModal
+            v-if="selectedJob"
+            :job="selectedJob"
+            @close="selectedJob = null"
+        />
     </KonveksiLayout>
 </template>

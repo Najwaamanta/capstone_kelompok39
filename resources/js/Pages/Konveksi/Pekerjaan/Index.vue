@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import KonveksiLayout from '@/Layouts/KonveksiLayout.vue';
 import JobDetailModal from '@/Components/JobDetailModal.vue';
@@ -8,13 +8,7 @@ import {
     Eye,
     PenLine,
     X,
-    CheckCircle2,
-    Clock,
-    Calendar,
-    Building2,
-    Layers,
-    FileText,
-    ArrowRight
+    Check
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -32,11 +26,51 @@ const props = defineProps({
 const selectedDetailJob = ref(null);
 const selectedUpdateJob = ref(null);
 
+// Form 3 Tahap Khusus Konveksi: Jahit (33%), Obras (33%), Packing (33% -> 100%)
 const updateForm = useForm({
-    status: '',
-    progress_percentage: 0,
+    konveksi_jahit: 'belum_dimulai',
+    konveksi_obras: 'belum_dimulai',
+    konveksi_packing: 'belum_dimulai',
     notes: '',
 });
+
+const computedKonveksiPercent = computed(() => {
+    let done = 0;
+    if (updateForm.konveksi_jahit === 'selesai') done++;
+    if (updateForm.konveksi_obras === 'selesai') done++;
+    if (updateForm.konveksi_packing === 'selesai') done++;
+    if (done === 1) return 33;
+    if (done === 2) return 67;
+    if (done === 3) return 100;
+    return 0;
+});
+
+// Toggle ringkas sekali klik untuk 3 tahap konveksi (Jahit -> Obras -> Packing)
+const toggleKonveksiStage = (stageKey) => {
+    if (stageKey === 'jahit') {
+        const next = updateForm.konveksi_jahit === 'selesai' ? 'belum_dimulai' : 'selesai';
+        updateForm.konveksi_jahit = next;
+        if (next !== 'selesai') {
+            updateForm.konveksi_obras = 'belum_dimulai';
+            updateForm.konveksi_packing = 'belum_dimulai';
+        }
+    } else if (stageKey === 'obras') {
+        const next = updateForm.konveksi_obras === 'selesai' ? 'belum_dimulai' : 'selesai';
+        updateForm.konveksi_obras = next;
+        if (next === 'selesai') {
+            updateForm.konveksi_jahit = 'selesai';
+        } else {
+            updateForm.konveksi_packing = 'belum_dimulai';
+        }
+    } else if (stageKey === 'packing') {
+        const next = updateForm.konveksi_packing === 'selesai' ? 'belum_dimulai' : 'selesai';
+        updateForm.konveksi_packing = next;
+        if (next === 'selesai') {
+            updateForm.konveksi_jahit = 'selesai';
+            updateForm.konveksi_obras = 'selesai';
+        }
+    }
+};
 
 const openDetailModal = (job) => {
     selectedDetailJob.value = job;
@@ -48,9 +82,10 @@ const closeDetailModal = () => {
 
 const openUpdateModal = (job) => {
     selectedUpdateJob.value = job;
-    updateForm.status = job.status;
-    updateForm.progress_percentage = job.progress_percentage;
-    updateForm.notes = job.notes || '';
+    updateForm.konveksi_jahit = job.konveksi_jahit || 'belum_dimulai';
+    updateForm.konveksi_obras = job.konveksi_obras || 'belum_dimulai';
+    updateForm.konveksi_packing = job.konveksi_packing || 'belum_dimulai';
+    updateForm.notes = '';
 };
 
 const closeUpdateModal = () => {
@@ -65,16 +100,19 @@ const submitStatusUpdate = () => {
     updateForm.post(`/konveksi/pekerjaan/${selectedUpdateJob.value.id}/status`, {
         preserveScroll: true,
         onSuccess: () => {
-            // Update local state if needed
-            selectedUpdateJob.value.status = updateForm.status;
-            selectedUpdateJob.value.progress_percentage = Number(updateForm.progress_percentage);
             selectedUpdateJob.value = null;
         },
     });
 };
 
 const getBadgeStyle = (status) => {
-    if (status.includes('Produksi')) {
+    if (status.includes('Rework')) {
+        return {
+            container: 'bg-amber-100 text-amber-900 border border-amber-300',
+            dot: 'bg-amber-600',
+        };
+    }
+    if (status.includes('Produksi') || status.includes('Jahit') || status.includes('Obras') || status.includes('Packing')) {
         return {
             container: 'bg-[#E0F2FE] text-[#0369A1]',
             dot: 'bg-[#0284C7]',
@@ -82,14 +120,8 @@ const getBadgeStyle = (status) => {
     }
     if (status.includes('QC')) {
         return {
-            container: 'bg-[#F1F3F5] text-[#495057]',
-            dot: 'bg-[#868E96]',
-        };
-    }
-    if (status.includes('Potong')) {
-        return {
-            container: 'bg-[#E0F2FE] text-[#0284C7]',
-            dot: 'bg-[#0284C7]',
+            container: 'bg-amber-50 text-amber-800',
+            dot: 'bg-amber-500',
         };
     }
     return {
@@ -114,19 +146,15 @@ const getBadgeStyle = (status) => {
             <h1 class="text-3xl font-extrabold text-[#1F2937] tracking-tight mt-1">
                 Pekerjaan saya
             </h1>
-
-            <!-- Subtitle -->
-            <p class="text-sm text-[#6B7280] mt-1">
-                Perbarui progres pekerjaan yang ditugaskan kepada konveksi Anda.
-            </p>
         </div>
 
-        <!-- 2-Columns Grid of Job Cards matching screenshot -->
+        <!-- 2-Columns Grid of Job Cards -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <div
                 v-for="job in jobs"
                 :key="job.id"
-                class="bg-white rounded-2xl p-6 border border-[#F0E6E8] shadow-xs hover:border-[#E8D4D8] transition-all flex flex-col justify-between"
+                class="rounded-2xl p-6 border shadow-xs transition-all flex flex-col justify-between"
+                :class="job.is_rework ? 'bg-amber-50 border-amber-300' : 'bg-white border-[#F0E6E8] hover:border-[#E8D4D8]'"
             >
                 <div>
                     <!-- Header Section: Shirt Icon + Order Code + Status Badge -->
@@ -165,10 +193,13 @@ const getBadgeStyle = (status) => {
                         <!-- Column 1: Jumlah -->
                         <div>
                             <span class="text-[11px] font-medium text-[#8E7E84] block">
-                                Jumlah
+                                {{ job.rework_qty > 0 ? 'Rework' : 'Jumlah' }}
                             </span>
-                            <span class="text-sm font-bold text-[#1F2937] block mt-0.5">
-                                {{ job.quantity }} pcs
+                            <span class="text-sm font-bold block mt-0.5" :class="job.rework_qty > 0 ? 'text-rose-700' : 'text-[#1F2937]'">
+                                {{ job.rework_qty > 0 ? `${job.rework_qty} pcs` : `${job.quantity} pcs` }}
+                            </span>
+                            <span v-if="job.rework_qty > 0" class="text-[10px] text-[#8E7E84] block">
+                                {{ job.passed_qty }}/{{ job.quantity }} lulus
                             </span>
                         </div>
 
@@ -276,57 +307,74 @@ const getBadgeStyle = (status) => {
                     </button>
                 </div>
 
-                <!-- Modal Form -->
+                <!-- Modal Form: 3 Tahap Konveksi (Jahit 33%, Obras 33%, Packing 33% -> 100%) -->
                 <form @submit.prevent="submitStatusUpdate" class="py-4 space-y-4">
-                    <!-- Status Tahapan Dropdown -->
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1.5">
-                            Status Tahapan Produksi
-                        </label>
-                        <select
-                            v-model="updateForm.status"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-medium text-gray-800 focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] bg-white"
-                            required
-                        >
-                            <option value="Potong Pola">Potong Pola</option>
-                            <option value="Produksi Konveksi">Produksi Konveksi</option>
-                            <option value="Finishing Jahit">Finishing Jahit</option>
-                            <option value="Menunggu QC">Menunggu QC</option>
-                            <option value="QC Gudang">QC Gudang</option>
-                            <option value="Siap Dikirim">Siap Dikirim</option>
-                        </select>
+                    <!-- Ringkasan Progres Konveksi -->
+                    <div class="bg-[#FAF6F7] rounded-xl p-3.5 border border-[#F0E6E8]">
+                        <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                            <span class="text-gray-700">Progres Konveksi</span>
+                            <span class="text-[#7A1228] font-extrabold text-sm">{{ computedKonveksiPercent }}%</span>
+                        </div>
+                        <div class="h-2 bg-[#EFE8EA] rounded-full overflow-hidden">
+                            <div
+                                class="h-full bg-[#7A1228] rounded-full transition-all duration-300"
+                                :style="{ width: `${computedKonveksiPercent}%` }"
+                            ></div>
+                        </div>
                     </div>
 
-                    <!-- Slider Persentase Progres -->
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5 text-xs font-semibold">
-                            <label class="text-gray-700">Persentase Progres Keseluruhan</label>
-                            <span class="text-[#7A1228] font-bold text-sm">{{ updateForm.progress_percentage }}%</span>
-                        </div>
-                        <input
-                            v-model="updateForm.progress_percentage"
-                            type="range"
-                            min="0"
-                            max="100"
-                            step="1"
-                            class="w-full accent-[#7A1228] cursor-pointer"
-                        />
-                        <div class="flex justify-between text-[10px] text-gray-400 mt-1">
-                            <span>0% (Mulai)</span>
-                            <span>50% (Tengah)</span>
-                            <span>100% (Selesai)</span>
-                        </div>
+                    <!-- Checklist Ringkas 3 Tahap Konveksi (Sekali Klik, Tanpa Dropdown) -->
+                    <div class="space-y-2">
+                        <button
+                            v-for="stg in [
+                                { key: 'jahit', num: 1, label: 'Jahit', done: updateForm.konveksi_jahit === 'selesai', est: selectedUpdateJob.jahit_estimate },
+                                { key: 'obras', num: 2, label: 'Obras', done: updateForm.konveksi_obras === 'selesai', est: selectedUpdateJob.obras_estimate },
+                                { key: 'packing', num: 3, label: 'Packing', done: updateForm.konveksi_packing === 'selesai', est: selectedUpdateJob.packing_estimate }
+                            ]"
+                            :key="stg.key"
+                            type="button"
+                            @click="toggleKonveksiStage(stg.key)"
+                            class="w-full px-4 py-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer text-left"
+                            :class="
+                                stg.done
+                                    ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
+                                    : 'bg-white border-gray-200 text-gray-700 hover:border-[#7A1228]/40 hover:bg-[#FDF1F3]/30'
+                            "
+                        >
+                            <div class="flex items-center gap-3">
+                                <span
+                                    class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-colors"
+                                    :class="stg.done ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-500'"
+                                >
+                                    <Check v-if="stg.done" class="w-3.5 h-3.5 stroke-[3]" />
+                                    <span v-else>{{ stg.num }}</span>
+                                </span>
+                                <span class="text-xs font-bold">{{ stg.label }}</span>
+                            </div>
+
+                            <div class="flex items-center gap-2.5">
+                                <span v-if="stg.est && stg.est !== 'Belum dijadwalkan'" class="text-[11px] text-slate-400">
+                                    {{ stg.est }}
+                                </span>
+                                <span
+                                    class="px-2.5 py-0.5 rounded-full text-[10px] font-bold"
+                                    :class="stg.done ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'"
+                                >
+                                    {{ stg.done ? 'Selesai' : 'Belum' }}
+                                </span>
+                            </div>
+                        </button>
                     </div>
 
                     <!-- Catatan Pembaruan -->
                     <div>
                         <label class="block text-xs font-semibold text-gray-700 mb-1.5">
-                            Catatan Pembaruan Progres
+                            Catatan
                         </label>
                         <textarea
                             v-model="updateForm.notes"
-                            rows="3"
-                            placeholder="Tuliskan catatan progres atau kendala (opsional)..."
+                            rows="2"
+                            placeholder="Catatan progres..."
                             class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228]"
                         ></textarea>
                     </div>

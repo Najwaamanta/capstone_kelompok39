@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
+import { Head, useForm, router } from '@inertiajs/vue3';
 import GudangLayout from '@/Layouts/GudangLayout.vue';
 import {
     Plus,
@@ -13,61 +13,14 @@ import {
     CheckCircle2
 } from 'lucide-vue-next';
 
-// Data bahan baku default sesuai mockup Figma
-const initialMaterials = [
-    {
-        id: 1,
-        nama: 'Katun Combed 24s — Maroon',
-        satuan: 'meter',
-        stok: 86,
-        stok_minimum: 120,
+const props = defineProps({
+    materials: {
+        type: Array,
+        default: () => [],
     },
-    {
-        id: 2,
-        nama: 'Rayon Viscose — Ivory',
-        satuan: 'meter',
-        stok: 340,
-        stok_minimum: 100,
-    },
-    {
-        id: 3,
-        nama: 'Kancing Batok 18L',
-        satuan: 'pcs',
-        stok: 1350,
-        stok_minimum: 400,
-    },
-    {
-        id: 4,
-        nama: 'Benang Jahit — Burgundy',
-        satuan: 'roll',
-        stok: 0,
-        stok_minimum: 30,
-    },
-];
-
-const materials = ref([]);
-
-// Ambil dari localStorage jika ada, agar perubahan edit/tambah tetap tersimpan di sesi browser
-onMounted(() => {
-    try {
-        const saved = localStorage.getItem('lilieflow_gudang_persediaan');
-        if (saved) {
-            materials.value = JSON.parse(saved);
-        } else {
-            materials.value = [...initialMaterials];
-        }
-    } catch {
-        materials.value = [...initialMaterials];
-    }
 });
 
-const saveToLocalStorage = () => {
-    try {
-        localStorage.setItem('lilieflow_gudang_persediaan', JSON.stringify(materials.value));
-    } catch {
-        // Fallback
-    }
-};
+const materials = computed(() => props.materials || []);
 
 // Hitung status setiap item secara otomatis
 const getItemStatus = (item) => {
@@ -135,7 +88,7 @@ const showModal = ref(false);
 const isEditing = ref(false);
 const editingId = ref(null);
 
-const form = ref({
+const form = useForm({
     nama: '',
     stok: 0,
     satuan: 'meter',
@@ -145,24 +98,23 @@ const form = ref({
 const openAddModal = () => {
     isEditing.value = false;
     editingId.value = null;
-    form.value = {
-        nama: '',
-        stok: 0,
-        satuan: 'meter',
-        stok_minimum: 0,
-    };
+    form.reset();
+    form.nama = '';
+    form.stok = 0;
+    form.satuan = 'meter';
+    form.stok_minimum = 0;
+    form.clearErrors();
     showModal.value = true;
 };
 
 const openEditModal = (item) => {
     isEditing.value = true;
     editingId.value = item.id;
-    form.value = {
-        nama: item.nama,
-        stok: item.stok,
-        satuan: item.satuan,
-        stok_minimum: item.stok_minimum,
-    };
+    form.nama = item.nama;
+    form.stok = item.stok;
+    form.satuan = item.satuan;
+    form.stok_minimum = item.stok_minimum;
+    form.clearErrors();
     showModal.value = true;
 };
 
@@ -171,38 +123,24 @@ const closeModal = () => {
 };
 
 const submitForm = () => {
-    if (!form.value.nama) return;
+    if (!form.nama) return;
 
     if (isEditing.value && editingId.value) {
-        const idx = materials.value.findIndex((m) => m.id === editingId.value);
-        if (idx !== -1) {
-            materials.value[idx] = {
-                ...materials.value[idx],
-                nama: form.value.nama,
-                stok: Number(form.value.stok),
-                satuan: form.value.satuan,
-                stok_minimum: Number(form.value.stok_minimum),
-            };
-        }
+        form.put(`/gudang/persediaan/${editingId.value}`, {
+            preserveScroll: true,
+            onSuccess: () => closeModal(),
+        });
     } else {
-        const nextId = materials.value.length > 0 ? Math.max(...materials.value.map((m) => m.id)) + 1 : 1;
-        materials.value.push({
-            id: nextId,
-            nama: form.value.nama,
-            stok: Number(form.value.stok),
-            satuan: form.value.satuan,
-            stok_minimum: Number(form.value.stok_minimum),
+        form.post('/gudang/persediaan', {
+            preserveScroll: true,
+            onSuccess: () => closeModal(),
         });
     }
-
-    saveToLocalStorage();
-    closeModal();
 };
 
 const deleteItem = (item) => {
     if (confirm(`Apakah Anda yakin ingin menghapus bahan "${item.nama}"?`)) {
-        materials.value = materials.value.filter((m) => m.id !== item.id);
-        saveToLocalStorage();
+        router.delete(`/gudang/persediaan/${item.id}`, { preserveScroll: true });
     }
 };
 </script>

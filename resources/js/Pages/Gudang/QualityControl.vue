@@ -18,25 +18,8 @@ const props = defineProps({
     },
 });
 
-// Fallback jika tidak ada data pesanan dari database agar tampilan selalu sesuai mockup Figma
-const defaultOrder = {
-    id: 999,
-    id_pesanan: 'ORD-2506-016',
-    nama_customer: 'Ruang Rona',
-    kode_seri: 'KMS-P21',
-    jumlah: 200,
-    target_selesai: '24 Jun 2025',
-    konveksi_nama: 'Konveksi Mekar',
-    status: 'qc_gudang',
-    status_label: 'QC Gudang',
-    catatan: 'Kemeja poplin panjang.',
-};
-
 const orderList = computed(() => {
-    if (props.orders && props.orders.length > 0) {
-        return props.orders;
-    }
-    return [defaultOrder];
+    return props.orders || [];
 });
 
 // State Modal Detail Pemeriksaan QC
@@ -52,9 +35,9 @@ const qcForm = useForm({
 
 const openQCModal = (order) => {
     selectedOrder.value = order;
-    qcForm.action = 'lulus';
-    qcForm.jumlah_lulus = order.jumlah || 0;
-    qcForm.jumlah_ditolak = 0;
+    qcForm.action = 'simpan';
+    qcForm.jumlah_lulus = order.qc_lulus ?? 0;
+    qcForm.jumlah_ditolak = order.qc_ditolak ?? 0;
     qcForm.catatan = '';
     showModal.value = true;
 };
@@ -66,6 +49,30 @@ const closeModal = () => {
 
 const totalTercatat = computed(() => {
     return (Number(qcForm.jumlah_lulus) || 0) + (Number(qcForm.jumlah_ditolak) || 0);
+});
+
+const isOverLimit = computed(() => {
+    if (!selectedOrder.value) return false;
+    return totalTercatat.value > Number(selectedOrder.value.jumlah || 0);
+});
+
+// Semua pcs lulus tanpa ada yang ditolak -> tombol berubah menjadi "Tandai lulus"
+const isFullyPassed = computed(() => {
+    if (!selectedOrder.value) return false;
+    return Number(qcForm.jumlah_ditolak || 0) === 0 &&
+        Number(qcForm.jumlah_lulus || 0) === Number(selectedOrder.value.jumlah || 0) &&
+        Number(selectedOrder.value.jumlah || 0) > 0;
+});
+
+// Bisa klik "Simpan" (progres sebagian) jika tidak ada yang ditolak & tidak melebihi jumlah
+const canSavePartial = computed(() => {
+    if (!selectedOrder.value) return false;
+    return Number(qcForm.jumlah_ditolak || 0) === 0 && !isOverLimit.value;
+});
+
+// Bisa klik "Perlu rework" jika ada jumlah ditolak > 0 & tidak melebihi jumlah
+const canRework = computed(() => {
+    return Number(qcForm.jumlah_ditolak || 0) > 0 && !isOverLimit.value;
 });
 
 const submitQC = (actionType) => {
@@ -301,28 +308,39 @@ const submitQC = (actionType) => {
                         </span>
                     </div>
 
-                    <!-- Footer Actions: Perlu Rework & Tandai Lulus -->
+                    <!-- Footer Actions: Perlu Rework & Simpan / Tandai Lulus -->
                     <div class="flex items-center justify-between pt-4 mt-2">
                         <!-- Tombol Perlu Rework (Kiri) -->
                         <button
                             type="button"
                             @click="submitQC('rework')"
-                            :disabled="qcForm.processing"
-                            class="px-4 py-2 border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                            :disabled="qcForm.processing || !canRework"
+                            class="px-4 py-2 border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             <RotateCcw class="w-3.5 h-3.5" />
                             <span>{{ qcForm.processing && qcForm.action === 'rework' ? 'Menyimpan...' : 'Perlu rework' }}</span>
                         </button>
 
-                        <!-- Tombol Tandai Lulus (Kanan) -->
+                        <!-- Tombol Kanan: "Tandai lulus" jika semua sudah lulus, atau "Simpan" jika masih parsial -->
                         <button
+                            v-if="isFullyPassed"
                             type="button"
                             @click="submitQC('lulus')"
                             :disabled="qcForm.processing"
-                            class="px-5 py-2.5 bg-[#7A1228] hover:bg-[#600e1f] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-xs cursor-pointer disabled:opacity-50"
+                            class="px-5 py-2.5 bg-[#7A1228] hover:bg-[#600e1f] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             <CheckCircle2 class="w-4 h-4" />
                             <span>{{ qcForm.processing && qcForm.action === 'lulus' ? 'Menyimpan...' : 'Tandai lulus' }}</span>
+                        </button>
+                        <button
+                            v-else
+                            type="button"
+                            @click="submitQC('simpan')"
+                            :disabled="qcForm.processing || !canSavePartial"
+                            class="px-5 py-2.5 bg-[#7A1228] hover:bg-[#600e1f] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            <CheckCircle2 class="w-4 h-4" />
+                            <span>{{ qcForm.processing && qcForm.action === 'simpan' ? 'Menyimpan...' : 'Simpan' }}</span>
                         </button>
                     </div>
                 </form>

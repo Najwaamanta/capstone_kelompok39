@@ -19,16 +19,6 @@ const togglePasswordVisibility = () => {
     showPassword.value = !showPassword.value;
 };
 
-const fillAdminCredentials = () => {
-    form.email = 'admin@liliebelle.co.id';
-    form.password = 'password';
-};
-
-const fillKonveksiCredentials = () => {
-    form.email = 'siti@sinarjaya.id';
-    form.password = 'password';
-};
-
 const submit = () => {
     form.post('/login', {
         onFinish: () => form.reset('password'),
@@ -100,50 +90,6 @@ const submit = () => {
                     <p class="mt-2 text-sm text-[#736368] leading-relaxed">
                         Gunakan akun yang telah didaftarkan oleh administrator.
                     </p>
-                </div>
-
-                <!-- Quick Demo Login Helper Card -->
-                <div class="mb-6 p-4 rounded-2xl bg-[#FDF1F3] border border-[#F7D2DA] text-xs space-y-3">
-                    <div class="font-bold text-[#7A1228] flex items-center justify-between">
-                        <span>Akun Demo Cepat:</span>
-                        <span class="text-[10px] uppercase font-semibold text-[#8E7E84]">Pilih role untuk login</span>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <!-- Admin Konveksi Quick Fill -->
-                        <button
-                            type="button"
-                            @click="fillKonveksiCredentials"
-                            class="p-2.5 rounded-xl bg-white border border-[#F2D0D8] text-left hover:border-[#7A1228] hover:bg-[#FFF9FA] transition-all group shadow-2xs"
-                        >
-                            <span class="font-bold text-[#7A1228] block group-hover:text-[#9A1633]">
-                                Siti Rahma
-                            </span>
-                            <span class="text-[11px] text-gray-500 block">
-                                Admin Konveksi
-                            </span>
-                            <span class="text-[10px] text-gray-400 font-mono block mt-0.5 truncate">
-                                siti@sinarjaya.id
-                            </span>
-                        </button>
-
-                        <!-- Administrator Quick Fill -->
-                        <button
-                            type="button"
-                            @click="fillAdminCredentials"
-                            class="p-2.5 rounded-xl bg-white border border-[#F2D0D8] text-left hover:border-[#7A1228] hover:bg-[#FFF9FA] transition-all group shadow-2xs"
-                        >
-                            <span class="font-bold text-[#7A1228] block group-hover:text-[#9A1633]">
-                                Dian Sastro
-                            </span>
-                            <span class="text-[11px] text-gray-500 block">
-                                Administrator
-                            </span>
-                            <span class="text-[10px] text-gray-400 font-mono block mt-0.5 truncate">
-                                admin@liliebelle.co.id
-                            </span>
-                        </button>
-                    </div>
                 </div>
 
                 <!-- Flash Error (dari middleware / session) -->
@@ -224,8 +170,8 @@ const submit = () => {
                         </div>
                     </div>
 
-                    <!-- Remember Me & Forgot Password -->
-                    <div class="flex items-center justify-between pt-1">
+                    <!-- Remember Me -->
+                    <div class="flex items-center pt-1">
                         <label class="flex items-center gap-2 cursor-pointer select-none">
                             <input
                                 type="checkbox"
@@ -234,10 +180,6 @@ const submit = () => {
                             />
                             <span class="text-sm text-[#5C4A50]">Ingat saya</span>
                         </label>
-
-                        <Link href="/forgot-password" class="text-sm font-semibold text-[#7A1228] hover:underline">
-                            Lupa Password?
-                        </Link>
                     </div>
 
                     <!-- Submit Button -->
