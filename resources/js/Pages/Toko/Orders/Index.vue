@@ -28,6 +28,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    apparels: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const searchInput = ref(props.filters.search || '');
@@ -36,6 +40,18 @@ const selectedStatus = ref(props.filters.status || 'semua');
 const showCreateModal = ref(false);
 const showDetailModal = ref(false);
 const selectedOrder = ref(null);
+
+watch(
+    () => props.orders?.data,
+    (newList) => {
+        if (!selectedOrder.value || !Array.isArray(newList)) return;
+        const updated = newList.find((o) => o.id === selectedOrder.value.id);
+        if (updated) {
+            selectedOrder.value = updated;
+        }
+    },
+    { deep: true }
+);
 
 const applyFilters = () => {
     router.get(
@@ -80,9 +96,6 @@ const openDetail = (order) => {
                     <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
                         Kelola pesanan pelanggan
                     </h1>
-                    <p class="text-sm text-slate-500 mt-1">
-                        Buat, pantau, dan kelola seluruh pesanan pelanggan.
-                    </p>
                 </div>
 
                 <div>
@@ -149,37 +162,46 @@ const openDetail = (order) => {
                                 v-for="order in orders.data"
                                 :key="order.id"
                                 @click="openDetail(order)"
-                                class="hover:bg-slate-50/60 cursor-pointer transition-colors"
-                                :class="order.status === 'dibatalkan' ? 'opacity-60 text-slate-400' : ''"
+                                class="cursor-pointer transition-colors"
+                                :class="
+                                    order.status === 'dibatalkan'
+                                        ? 'bg-rose-50 hover:bg-rose-100/80'
+                                        : order.is_rework
+                                        ? 'bg-amber-50 hover:bg-amber-100/80'
+                                        : 'hover:bg-slate-50/60'
+                                "
                             >
                                 <!-- ID Pesanan -->
-                                <td class="px-5 py-4.5 font-bold" :class="order.status === 'dibatalkan' ? 'text-slate-400' : 'text-slate-900'">
+                                <td class="px-5 py-4.5 font-bold text-slate-900">
                                     {{ order.id_pesanan }}
                                 </td>
 
                                 <!-- Customer / Kode -->
                                 <td class="px-5 py-4.5">
-                                    <div class="font-bold leading-snug" :class="order.status === 'dibatalkan' ? 'text-slate-500' : 'text-slate-900'">
+                                    <div class="font-bold leading-snug text-slate-900">
                                         {{ order.nama_customer }}
                                     </div>
-                                    <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                                    <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">
                                         {{ order.kode_seri }}
                                     </div>
                                 </td>
 
                                 <!-- Jumlah -->
-                                <td class="px-5 py-4.5 font-medium" :class="order.status === 'dibatalkan' ? 'text-slate-400' : 'text-slate-700'">
-                                    {{ order.jumlah }} pcs
+                                <td class="px-5 py-4.5 font-medium text-slate-700">
+                                    <span>{{ order.jumlah }} pcs</span>
+                                    <span v-if="order.is_rework" class="block text-[10px] font-bold text-amber-800 mt-0.5">
+                                        Rework: {{ order.qc_ditolak }} pcs
+                                    </span>
                                 </td>
 
                                 <!-- Target -->
-                                <td class="px-5 py-4.5 font-medium" :class="order.status === 'dibatalkan' ? 'text-slate-400' : 'text-slate-700'">
+                                <td class="px-5 py-4.5 font-medium text-slate-700">
                                     {{ order.formatted_target }}
                                 </td>
 
                                 <!-- Tempat Konveksi -->
-                                <td class="px-5 py-4.5 font-medium" :class="order.status === 'dibatalkan' ? 'text-slate-400' : 'text-slate-700'">
-                                    {{ order.konveksi?.nama || (order.status === 'dibatalkan' ? '—' : 'Belum ditetapkan') }}
+                                <td class="px-5 py-4.5 font-medium text-slate-700">
+                                    {{ order.konveksi?.nama || (order.status === 'dibatalkan' ? '—' : 'Konveksi Lilie Belle') }}
                                 </td>
 
                                 <!-- Status Badge (Pill with dot) -->
@@ -193,11 +215,12 @@ const openDetail = (order) => {
                                     </span>
                                 </td>
 
-                                <!-- Aksi (Eye + Detail in Maroon) -->
+                                <!-- Aksi (Eye + Detail — tetap bisa diklik termasuk pada status Cancel) -->
                                 <td class="px-5 py-4.5 text-center">
                                     <button
                                         type="button"
-                                        class="inline-flex items-center gap-1.5 text-xs font-bold text-[#7A1228] hover:underline"
+                                        @click.stop="openDetail(order)"
+                                        class="inline-flex items-center gap-1.5 text-xs font-bold text-[#7A1228] hover:underline cursor-pointer"
                                     >
                                         <Eye class="w-3.5 h-3.5" />
                                         <span>Detail</span>
@@ -241,6 +264,7 @@ const openDetail = (order) => {
         <ModalCreateOrder
             :show="showCreateModal"
             :next-order-id="next_order_id"
+            :apparels="apparels"
             @close="showCreateModal = false"
         />
 

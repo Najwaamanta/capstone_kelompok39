@@ -80,16 +80,54 @@ const scheduleForm = useForm({
     ],
 });
 
-// Inisialisasi data form saat order berubah (JANGAN default-kan ke konveksi pertama jika belum dipilih!)
+// Draft persistence helper (menyimpan input sementara jika modal ditutup sebelum ACC/Simpan)
+const hasDraftRestored = ref(false);
+let isHydratingDraft = false;
+
+const getDraftKey = (orderId) => `lilieflow_gudang_order_draft_${orderId}`;
+
+const clearDraft = (orderId) => {
+    if (!orderId) return;
+    try {
+        localStorage.removeItem(getDraftKey(orderId));
+        hasDraftRestored.value = false;
+    } catch {
+        // ignore storage errors
+    }
+};
+
+const saveDraft = () => {
+    if (isHydratingDraft || !props.order?.id) return;
+    try {
+        const payload = {
+            konveksi_id: approveForm.konveksi_id || scheduleForm.konveksi_id || '',
+            stages: scheduleForm.stages.map((s) => ({ ...s })),
+            saved_at: Date.now(),
+        };
+        localStorage.setItem(getDraftKey(props.order.id), JSON.stringify(payload));
+    } catch {
+        // ignore storage errors
+    }
+};
+
+// Inisialisasi data form saat order berubah (pulihkan draft lokal jika ada)
 watch(
-    () => props.order,
-    (newOrder) => {
-        if (!newOrder) return;
-        approveForm.konveksi_id = newOrder.konveksi_id || '';
-        scheduleForm.konveksi_id = newOrder.konveksi_id || '';
+    () => [props.order, props.show],
+    ([newOrder, isShown]) => {
+        if (!newOrder || !isShown) return;
+        isHydratingDraft = true;
+        hasDraftRestored.value = false;
+
+        let draft = null;
+        try {
+            const raw = localStorage.getItem(getDraftKey(newOrder.id));
+            if (raw) draft = JSON.parse(raw);
+        } catch {
+            draft = null;
+        }
 
         const stageKeys = ['pemotongan', 'sablon', 'konveksi', 'qc_gudang'];
-        scheduleForm.stages = stageKeys.map((key) => {
+        const serverStages = stageKeys.map((key) => {
             const found = newOrder.stages?.find((s) => s.tahap === key);
             return {
                 tahap: key,
@@ -100,21 +138,62 @@ watch(
             };
         });
 
+        if (draft && Array.isArray(draft.stages) && draft.stages.length === 4) {
+            approveForm.konveksi_id = draft.konveksi_id || newOrder.konveksi_id || '';
+            scheduleForm.konveksi_id = draft.konveksi_id || newOrder.konveksi_id || '';
+            scheduleForm.stages = draft.stages.map((s, idx) => ({
+                ...serverStages[idx],
+                ...s,
+            }));
+            hasDraftRestored.value = true;
+        } else {
+            approveForm.konveksi_id = newOrder.konveksi_id || '';
+            scheduleForm.konveksi_id = newOrder.konveksi_id || '';
+            scheduleForm.stages = serverStages;
+        }
+
         // Auto-buka banner negosiasi jika ada negosiasi menunggu dari Admin Toko
         if (newOrder.active_negotiation?.role_pengaju === 'admin_toko' &&
             newOrder.active_negotiation?.status === 'menunggu') {
             showNegotiationBanner.value = true;
         }
+
+        setTimeout(() => {
+            isHydratingDraft = false;
+        }, 0);
     },
     { immediate: true }
 );
 
+// Simpan draft otomatis setiap kali konveksi atau jadwal diubah
+watch(
+    () => [scheduleForm.konveksi_id, approveForm.konveksi_id, scheduleForm.stages],
+    () => {
+        saveDraft();
+    },
+    { deep: true }
+);
+
+// Sinkronisasi dua arah pilihan konveksi
+watch(() => scheduleForm.konveksi_id, (val) => {
+    if (approveForm.konveksi_id !== (val || '')) {
+        approveForm.konveksi_id = val || '';
+    }
+});
+watch(() => approveForm.konveksi_id, (val) => {
+    if (scheduleForm.konveksi_id !== (val || '')) {
+        scheduleForm.konveksi_id = val || '';
+    }
+});
+
 // Submit Setujui Pesanan
 const handleApprove = () => {
-    if (!props.order) return;
-    approveForm.post(`/gudang/orders/${props.order.id}/approve`, {
+    if (!props.order || !canApproveOrder.value) return;
+    const orderId = props.order.id;
+    approveForm.post(`/gudang/orders/${orderId}/approve`, {
         preserveScroll: true,
         onSuccess: () => {
+            clearDraft(orderId);
             emit('close');
         },
     });
@@ -168,13 +247,20 @@ const currentStepIndex = computed(() => {
 
 // Metadata 4 Tahap Produksi
 const stageInfo = [
-    { key: 'pemotongan', number: 1, name: 'Pemotongan', sub: 'Diperbarui oleh Admin Gudang' },
-    { key: 'sablon', number: 2, name: 'Sablon', sub: 'Diperbarui oleh Admin Gudang' },
-    { key: 'konveksi', number: 3, name: 'Produksi Konveksi', sub: 'Dikerjakan mitra konveksi' },
-    { key: 'qc_gudang', number: 4, name: 'QC Gudang', sub: 'Pemeriksaan di gudang' },
+    { key: 'pemotongan', number: 1, name: 'Pemotongan' },
+    { key: 'sablon', number: 2, name: 'Sablon' },
+    { key: 'konveksi', number: 3, name: 'Produksi Konveksi' },
+    { key: 'qc_gudang', number: 4, name: 'QC Gudang' },
 ];
 
-// Validasi Tanggal Sekuensial & Internal (Client-side)
+// Batas tanggal persetujuan / target selesai pesanan (YYYY-MM-DD)
+const orderDeadline = computed(() => {
+    const raw = props.order?.estimasi_gudang || props.order?.target_selesai || '';
+    if (!raw) return '';
+    return String(raw).split('T')[0];
+});
+
+// Validasi Tanggal Sekuensial, Internal, dan Batas Tanggal Persetujuan (Client-side)
 const dateErrors = computed(() => {
     const errs = [];
     const stageTitles = {
@@ -183,14 +269,27 @@ const dateErrors = computed(() => {
         konveksi: 'Produksi Konveksi',
         qc_gudang: 'QC Gudang',
     };
+    const deadline = orderDeadline.value;
 
-    // 1. Internal check: estimasi_selesai >= mulai
+    // 1. Internal check: estimasi_selesai >= mulai & tidak melewati batas tanggal persetujuan
     for (let i = 0; i < scheduleForm.stages.length; i++) {
         const st = scheduleForm.stages[i];
         if (st.mulai && st.estimasi_selesai && st.estimasi_selesai < st.mulai) {
             errs.push({
                 stageIndex: i,
                 message: `Estimasi selesai ${stageTitles[st.tahap]} tidak boleh lebih awal dari tanggal mulai.`
+            });
+        }
+        if (deadline && st.mulai && st.mulai > deadline) {
+            errs.push({
+                stageIndex: i,
+                message: `Tanggal mulai ${stageTitles[st.tahap]} tidak boleh melewati batas tanggal persetujuan (${deadline}).`
+            });
+        }
+        if (deadline && st.estimasi_selesai && st.estimasi_selesai > deadline) {
+            errs.push({
+                stageIndex: i,
+                message: `Tanggal selesai ${stageTitles[st.tahap]} tidak boleh melewati batas tanggal persetujuan (${deadline}).`
             });
         }
     }
@@ -210,9 +309,17 @@ const dateErrors = computed(() => {
     return errs;
 });
 
-// Cek apakah ada tanggal tahap yang belum diisi (masih kosong)
-const hasEmptyDates = computed(() => {
-    return scheduleForm.stages.some(st => !st.mulai || !st.estimasi_selesai);
+// Cek stok kain dari backend (stock_check)
+const stockInfo = computed(() => props.order?.stock_check || null);
+const isStockSufficient = computed(() => {
+    if (!stockInfo.value) return true;
+    return stockInfo.value.is_sufficient === true;
+});
+
+// Flag lokal agar tombol "Setujui pesanan" langsung aktif setelah klik Simpan jadwal produksi
+const justSavedSchedule = ref(false);
+watch(() => props.order?.id, () => {
+    justSavedSchedule.value = false;
 });
 
 // Cek apakah jadwal produksi dapat disimpan
@@ -220,22 +327,61 @@ const canSaveSchedule = computed(() => {
     if (!props.order) return false;
     if (props.order.status === 'dibatalkan') return false;
     if (props.order.status === 'negosiasi') return false;
-    if (props.order.status === 'menunggu_persetujuan') return false;
-    if (!scheduleForm.konveksi_id) return false;
-    if (hasEmptyDates.value) return false;
     if (dateErrors.value.length > 0) return false;
     return true;
 });
 
-const saveDisabledReason = computed(() => {
-    if (!props.order) return '';
-    if (props.order.status === 'dibatalkan') return 'Pesanan sudah dibatalkan.';
-    if (props.order.status === 'negosiasi') return 'Jadwal belum dapat disimpan karena tanggal pesanan masih dalam proses negosiasi.';
-    if (props.order.status === 'menunggu_persetujuan') return 'Pesanan belum disetujui. Setujui pesanan terlebih dahulu sebelum mengatur jadwal produksi.';
-    if (!scheduleForm.konveksi_id) return 'Pilih tempat konveksi terlebih dahulu.';
-    if (hasEmptyDates.value) return 'Lengkapi seluruh tanggal mulai dan estimasi selesai pada 4 tahapan produksi.';
-    if (dateErrors.value.length > 0) return dateErrors.value[0].message;
-    return '';
+// Cek apakah jadwal produksi sudah pernah disimpan di database (memiliki tanggal estimasi selesai)
+const isScheduleSaved = computed(() => {
+    if (justSavedSchedule.value) return true;
+    if (!props.order?.stages || props.order.stages.length === 0) return false;
+    return props.order.stages.some(st => !!st.estimasi_selesai);
+});
+
+// Cek apakah pesanan sudah pernah disetujui (sudah masuk produksi / QC / selesai)
+const isAlreadyApproved = computed(() => {
+    if (!props.order) return false;
+    return ['dalam_produksi', 'qc_gudang', 'selesai'].includes(props.order.status);
+});
+
+// Cek apakah ada perubahan tanggal atau status tahap dibandingkan data tersimpan di server
+const hasOrderChanges = computed(() => {
+    if (!props.order) return false;
+
+    const stageKeys = ['pemotongan', 'sablon', 'konveksi', 'qc_gudang'];
+    for (let i = 0; i < stageKeys.length; i++) {
+        const key = stageKeys[i];
+        const orig = props.order.stages?.find((s) => s.tahap === key);
+        const curr = scheduleForm.stages[i];
+        if (!curr) continue;
+
+        const origMulai = orig?.mulai ? orig.mulai.substring(0, 10) : '';
+        const origSelesai = orig?.estimasi_selesai ? orig.estimasi_selesai.substring(0, 10) : '';
+        const origStatus = orig?.status_tahap || 'belum_dimulai';
+
+        if ((curr.mulai || '') !== origMulai) return true;
+        if ((curr.estimasi_selesai || '') !== origSelesai) return true;
+        if ((curr.status_tahap || 'belum_dimulai') !== origStatus) return true;
+    }
+
+    return false;
+});
+
+// Cek apakah pesanan dapat di-update (untuk pesanan yang sudah disetujui)
+const canUpdateApprovedOrder = computed(() => {
+    if (!isAlreadyApproved.value) return false;
+    if (!canSaveSchedule.value) return false;
+    return hasOrderChanges.value;
+});
+
+// Cek apakah pesanan dapat disetujui (ACC): jadwal tersimpan & stok kain cukup (konveksi tunggal otomatis)
+const canApproveOrder = computed(() => {
+    if (!props.order) return false;
+    if (props.order.status === 'dibatalkan') return false;
+    if (props.order.status === 'negosiasi') return false;
+    if (!isScheduleSaved.value) return false;
+    if (!isStockSufficient.value) return false;
+    return true;
 });
 
 const getMinStartDate = (index) => {
@@ -244,17 +390,18 @@ const getMinStartDate = (index) => {
     return prev?.estimasi_selesai || '';
 };
 
-// Submit Simpan Jadwal Produksi
+// Submit Simpan Jadwal Produksi (langsung aktifkan tombol Setujui pesanan setelah tersimpan)
 const handleSaveSchedule = () => {
-    if (!props.order) return;
-    if (!canSaveSchedule.value) {
-        alert(saveDisabledReason.value || 'Jadwal produksi belum lengkap.');
-        return;
-    }
-    scheduleForm.post(`/gudang/orders/${props.order.id}/schedule`, {
+    if (!props.order || !canSaveSchedule.value) return;
+    const orderId = props.order.id;
+    const hasDate = scheduleForm.stages.some(st => !!st.estimasi_selesai);
+    scheduleForm.post(`/gudang/orders/${orderId}/schedule`, {
         preserveScroll: true,
         onSuccess: () => {
-            emit('close');
+            clearDraft(orderId);
+            if (hasDate) {
+                justSavedSchedule.value = true;
+            }
         },
     });
 };
@@ -597,6 +744,39 @@ const getStatusBadge = (status) => {
                 <!-- TAB 2: JADWAL & PROGRES                        -->
                 <!-- ============================================== -->
                 <div v-if="activeTab === 'jadwal'" class="space-y-5">
+                    <!-- Banner Peringatan Stok Kain (Hanya tampil jika stok kain TIDAK mencukupi sebelum ACC) -->
+                    <div
+                        v-if="stockInfo && !stockInfo.stok_dikurangi && !stockInfo.is_sufficient"
+                        class="rounded-2xl p-3.5 border bg-rose-50 border-rose-200 text-rose-800 flex items-start justify-between gap-3 text-xs"
+                    >
+                        <div class="space-y-0.5">
+                            <p class="font-bold">
+                                Stok Kain Tidak Mencukupi — Tidak Dapat ACC
+                            </p>
+                            <p class="text-[11px] opacity-90">
+                                Bahan <strong>{{ stockInfo.material_nama }}</strong> · Kebutuhan:
+                                <strong>{{ stockInfo.kebutuhan_total }} {{ stockInfo.satuan }}</strong>
+                                ({{ order.jumlah }} pcs × {{ stockInfo.kebutuhan_per_pcs }} {{ stockInfo.satuan }}) ·
+                                Stok gudang saat ini: <strong>{{ stockInfo.stok_tersedia }} {{ stockInfo.satuan }}</strong>.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Indikator Draft Tersimpan Otomatis -->
+                    <div
+                        v-if="hasDraftRestored"
+                        class="bg-indigo-50 border border-indigo-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-[11px] text-indigo-800"
+                    >
+                        <span class="font-medium">Draft isian sementara Anda telah dipulihkan secara otomatis.</span>
+                        <button
+                            type="button"
+                            @click="clearDraft(order.id)"
+                            class="font-bold underline hover:text-indigo-950 cursor-pointer"
+                        >
+                            Hapus draft
+                        </button>
+                    </div>
+
                     <!-- Alert: tanggal berubah akibat negosiasi disetujui -->
                     <div
                         v-if="order.histories && order.histories.some(h => h.aksi === 'NEGOSIASI_DISETUJUI')"
@@ -608,11 +788,24 @@ const getStatusBadge = (status) => {
                         </span>
                     </div>
 
+                    <!-- Banner Peringatan Rework (Kuning) dengan info kuantitas yang dibutuhkan -->
+                    <div
+                        v-if="order.is_rework"
+                        class="rounded-2xl p-3.5 border bg-amber-50 border-amber-300 text-amber-900 flex items-start gap-3 text-xs"
+                    >
+                        <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div class="space-y-0.5">
+                            <p class="font-bold">Rework Diperlukan: {{ order.qc_ditolak }} pcs</p>
+                            <p class="text-[11px] text-amber-800">
+                                {{ order.qc_lulus || 0 }} / {{ order.jumlah }} pcs lulus QC
+                            </p>
+                        </div>
+                    </div>
+
                     <!-- Top Banner: Jadwal produksi gudang -->
                     <div class="bg-[#FDF6F7] border border-[#F6DCE1] rounded-2xl p-4 flex items-center justify-between">
                         <div>
                             <h4 class="text-sm font-bold text-[#7A1228]">Jadwal produksi gudang</h4>
-                            <p class="text-xs text-[#8A3A4A] mt-0.5">Isi estimasi dan status untuk setiap tahap operasional.</p>
                         </div>
                         <span
                             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border"
@@ -621,22 +814,6 @@ const getStatusBadge = (status) => {
                             <span class="w-1.5 h-1.5 rounded-full" :class="getStatusBadge(order.status).dot"></span>
                             {{ getStatusBadge(order.status).label }}
                         </span>
-                    </div>
-
-                    <!-- Input Pilihan Tempat Konveksi Full Width -->
-                    <div>
-                        <label class="block text-xs font-bold text-slate-800 mb-1.5">
-                            Tempat Konveksi <span class="text-rose-500">*</span>
-                        </label>
-                        <select
-                            v-model="scheduleForm.konveksi_id"
-                            class="w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-xs font-medium text-slate-800 outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228] cursor-pointer"
-                        >
-                            <option value="">-- Pilih Tempat Konveksi --</option>
-                            <option v-for="kv in konveksis" :key="kv.id" :value="kv.id">
-                                {{ kv.nama }}
-                            </option>
-                        </select>
                     </div>
 
                     <!-- Form 4 Tahapan Produksi Berurutan -->
@@ -653,7 +830,6 @@ const getStatusBadge = (status) => {
                                     </div>
                                     <div>
                                         <h5 class="text-xs font-bold text-slate-900">{{ info.name }}</h5>
-                                        <p class="text-[11px] text-slate-400 mt-0.5">{{ info.sub }}</p>
                                     </div>
                                 </div>
 
@@ -666,6 +842,7 @@ const getStatusBadge = (status) => {
                                             v-model="scheduleForm.stages[idx].mulai"
                                             type="date"
                                             :min="getMinStartDate(idx)"
+                                            :max="orderDeadline || undefined"
                                             class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-slate-800 outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228]"
                                         />
                                     </div>
@@ -677,7 +854,8 @@ const getStatusBadge = (status) => {
                                         <input
                                             v-model="scheduleForm.stages[idx].estimasi_selesai"
                                             type="date"
-                                            :min="scheduleForm.stages[idx].mulai"
+                                            :min="scheduleForm.stages[idx].mulai || getMinStartDate(idx)"
+                                            :max="orderDeadline || undefined"
                                             class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-slate-800 outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228]"
                                         />
                                     </div>
@@ -709,12 +887,7 @@ const getStatusBadge = (status) => {
                     </div>
 
                     <!-- Tombol Simpan Jadwal Produksi -->
-                    <div class="flex flex-col sm:flex-row items-end sm:items-center justify-between gap-3 pt-2">
-                        <p v-if="!canSaveSchedule && saveDisabledReason" class="text-[11px] font-medium text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200/70">
-                            ℹ️ {{ saveDisabledReason }}
-                        </p>
-                        <div v-else></div>
-
+                    <div class="flex items-center justify-end gap-3 pt-2">
                         <button
                             type="button"
                             @click="handleSaveSchedule"
@@ -770,23 +943,27 @@ const getStatusBadge = (status) => {
                     <span>Negosiasi tanggal</span>
                 </button>
 
-                <!-- Kanan: Pilih Konveksi + Setujui Pesanan -->
-                <div class="flex items-center gap-2.5 w-full sm:w-auto">
-                    <select
-                        v-model="approveForm.konveksi_id"
-                        class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228] cursor-pointer"
-                    >
-                        <option value="">Belum ditetapkan</option>
-                        <option v-for="kv in konveksis" :key="kv.id" :value="kv.id">
-                            {{ kv.nama }}
-                        </option>
-                    </select>
-
+                <!-- Kanan: Setujui / Update Pesanan (Konveksi tunggal otomatis) -->
+                <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <!-- Jika sudah disetujui: tombol berubah jadi "Update pesanan" dan hanya aktif jika tanggal/status berubah -->
                     <button
+                        v-if="isAlreadyApproved"
+                        type="button"
+                        @click="handleSaveSchedule"
+                        :disabled="!canUpdateApprovedOrder || scheduleForm.processing"
+                        class="px-5 py-2.5 rounded-xl bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs whitespace-nowrap"
+                    >
+                        <CheckCircle2 class="w-4 h-4" />
+                        <span>{{ scheduleForm.processing ? 'Memperbarui...' : 'Update pesanan' }}</span>
+                    </button>
+
+                    <!-- Jika belum disetujui: tombol "Setujui pesanan" -->
+                    <button
+                        v-else
                         type="button"
                         @click="handleApprove"
-                        :disabled="!approveForm.konveksi_id || approveForm.processing || order.status === 'dibatalkan'"
-                        class="px-5 py-2.5 rounded-xl bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs whitespace-nowrap"
+                        :disabled="!canApproveOrder || approveForm.processing"
+                        class="px-5 py-2.5 rounded-xl bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs whitespace-nowrap"
                     >
                         <CheckCircle2 class="w-4 h-4" />
                         <span>{{ approveForm.processing ? 'Menyimpan...' : 'Setujui pesanan' }}</span>

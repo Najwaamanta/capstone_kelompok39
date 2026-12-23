@@ -6,13 +6,14 @@ use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PasswordResetRequestController;
 use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\Admin\UserController;
-use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Konveksi\DashboardController as KonveksiDashboardController;
 use App\Http\Controllers\Konveksi\NotificationController as KonveksiNotificationController;
 use App\Http\Controllers\Konveksi\PekerjaanController as KonveksiPekerjaanController;
 use App\Http\Controllers\Konveksi\ProfileController as KonveksiProfileController;
+use App\Http\Controllers\Gudang\GudangApparelController;
 use App\Http\Controllers\Gudang\GudangDashboardController;
+use App\Http\Controllers\Gudang\GudangMaterialController;
 use App\Http\Controllers\Gudang\GudangNegotiationController;
 use App\Http\Controllers\Gudang\GudangNotificationController;
 use App\Http\Controllers\Gudang\GudangOrderController;
@@ -50,10 +51,6 @@ Route::middleware('guest')->group(function () {
 
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register']);
-
-    // Lupa Password
-    Route::get('/forgot-password', [ForgotPasswordController::class, 'showForm'])->name('password.forgot');
-    Route::post('/forgot-password', [ForgotPasswordController::class, 'submitRequest'])->name('password.forgot.submit');
 });
 
 // Authenticated routes
@@ -94,6 +91,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/pekerjaan', [KonveksiPekerjaanController::class, 'index'])->name('pekerjaan.index');
         Route::post('/pekerjaan/{id}/status', [KonveksiPekerjaanController::class, 'updateStatus'])->name('pekerjaan.update-status');
         Route::get('/notifikasi', [KonveksiNotificationController::class, 'index'])->name('notifikasi.index');
+        Route::post('/notifikasi/mark-all-read', [KonveksiNotificationController::class, 'markAllAsRead'])->name('notifikasi.mark-all-read');
+        Route::post('/notifikasi/{notification}/read', [KonveksiNotificationController::class, 'markAsRead'])->name('notifikasi.read');
         Route::get('/profil', [KonveksiProfileController::class, 'index'])->name('profil.index');
         Route::put('/profil', [KonveksiProfileController::class, 'update'])->name('profil.update');
         Route::put('/profil/password', [KonveksiProfileController::class, 'updatePassword'])->name('profil.password');
@@ -141,10 +140,18 @@ Route::middleware('auth')->group(function () {
         // Respons negosiasi dari Toko (US-G03)
         Route::post('/orders/{order}/negotiations/{negotiation}/respond', [GudangNegotiationController::class, 'respond'])->name('orders.negotiations.respond');
 
-        // Navigasi Ruang Kerja Sesuai Figma
-        Route::get('/persediaan', function () { return \Inertia\Inertia::render('Gudang/Persediaan'); })->name('persediaan');
-        Route::get('/apparel', function () { return \Inertia\Inertia::render('Gudang/Apparel'); })->name('apparel');
+        // Navigasi Ruang Kerja Sesuai Figma (Database-backed Persediaan & Apparel)
+        Route::get('/persediaan', [GudangMaterialController::class, 'index'])->name('persediaan');
+        Route::post('/persediaan', [GudangMaterialController::class, 'store'])->name('persediaan.store');
+        Route::put('/persediaan/{material}', [GudangMaterialController::class, 'update'])->name('persediaan.update');
+        Route::delete('/persediaan/{material}', [GudangMaterialController::class, 'destroy'])->name('persediaan.destroy');
+
+        Route::get('/apparel', [GudangApparelController::class, 'index'])->name('apparel');
+        Route::post('/apparel', [GudangApparelController::class, 'store'])->name('apparel.store');
+        Route::put('/apparel/{apparel}', [GudangApparelController::class, 'update'])->name('apparel.update');
+        Route::delete('/apparel/{apparel}', [GudangApparelController::class, 'destroy'])->name('apparel.destroy');
         Route::get('/progres-konveksi', [GudangProgresKonveksiController::class, 'index'])->name('progres-konveksi');
+        Route::post('/progres-konveksi/{order}', [GudangProgresKonveksiController::class, 'update'])->name('progres-konveksi.update');
         Route::get('/quality-control', [GudangQualityControlController::class, 'index'])->name('quality-control');
         Route::post('/quality-control/{order}', [GudangQualityControlController::class, 'store'])->name('quality-control.store');
 

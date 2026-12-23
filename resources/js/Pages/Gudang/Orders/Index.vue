@@ -26,6 +26,19 @@ const selectedStatus = ref(props.filters.status || 'semua');
 const showDetailModal = ref(false);
 const selectedOrder = ref(null);
 
+// Sinkronkan selectedOrder saat Inertia me-reload props.orders agar tombol ACC langsung aktif setelah save tanggal
+watch(
+    () => props.orders?.data,
+    (newList) => {
+        if (!selectedOrder.value || !Array.isArray(newList)) return;
+        const updated = newList.find((o) => o.id === selectedOrder.value.id);
+        if (updated) {
+            selectedOrder.value = updated;
+        }
+    },
+    { deep: true }
+);
+
 const applyFilters = () => {
     router.get(
         '/gudang/orders',
@@ -113,11 +126,10 @@ const formatTargetDate = (dateStr) => {
 
     <GudangLayout title="Pesanan masuk" :breadcrumbs="['Pesanan masuk']">
         <div class="space-y-6">
-            <!-- Header Halaman Sesuai Mockup UI -->
+            <!-- Header Halaman -->
             <div>
                 <p class="text-[12px] font-bold tracking-[0.2em] text-[#7A1228] uppercase mb-1.5">PESANAN</p>
                 <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">Pesanan masuk</h1>
-                <p class="text-sm text-slate-500 mt-1">Tinjau pesanan baru, sepakati estimasi, dan atur proses pengerjaan.</p>
             </div>
 
             <!-- Filter Card: Search & Status Dropdown -->
@@ -168,7 +180,14 @@ const formatTargetDate = (dateStr) => {
                             <tr
                                 v-for="order in orders.data"
                                 :key="order.id"
-                                class="hover:bg-slate-50/60 transition-colors"
+                                class="transition-colors"
+                                :class="
+                                    order.status === 'dibatalkan'
+                                        ? 'bg-rose-50 hover:bg-rose-100/80'
+                                        : order.is_rework
+                                        ? 'bg-amber-50 hover:bg-amber-100/80'
+                                        : 'hover:bg-slate-50/60'
+                                "
                             >
                                 <!-- ID Pesanan -->
                                 <td class="py-4 px-6 font-bold text-slate-900 whitespace-nowrap">
@@ -178,12 +197,15 @@ const formatTargetDate = (dateStr) => {
                                 <!-- Customer / Kode Seri -->
                                 <td class="py-4 px-6">
                                     <p class="font-bold text-slate-900">{{ order.nama_customer }}</p>
-                                    <p class="text-slate-400 text-[11px] mt-0.5">{{ order.kode_seri }}</p>
+                                    <p class="text-slate-500 text-[11px] mt-0.5">{{ order.kode_seri }}</p>
                                 </td>
 
                                 <!-- Jumlah -->
                                 <td class="py-4 px-6 font-medium text-slate-700 whitespace-nowrap">
-                                    {{ order.jumlah }} pcs
+                                    <span>{{ order.jumlah }} pcs</span>
+                                    <span v-if="order.is_rework" class="block text-[10px] font-bold text-amber-800 mt-0.5">
+                                        Rework: {{ order.qc_ditolak }} pcs
+                                    </span>
                                 </td>
 
                                 <!-- Target -->
@@ -195,12 +217,20 @@ const formatTargetDate = (dateStr) => {
                                 <td class="py-4 px-6 font-medium text-slate-700 whitespace-nowrap">
                                     <span v-if="order.konveksi">{{ order.konveksi.nama }}</span>
                                     <span v-else-if="order.status === 'dibatalkan'" class="text-slate-400">—</span>
-                                    <span v-else class="text-slate-600">Belum ditetapkan</span>
+                                    <span v-else class="text-slate-600">Konveksi Lilie Belle</span>
                                 </td>
 
                                 <!-- Status Badge -->
                                 <td class="py-4 px-6 whitespace-nowrap">
                                     <span
+                                        v-if="order.is_rework"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300"
+                                    >
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+                                        Rework ({{ order.qc_ditolak }} pcs)
+                                    </span>
+                                    <span
+                                        v-else
                                         class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
                                         :class="getStatusBadge(order.status).bg"
                                     >
@@ -209,7 +239,7 @@ const formatTargetDate = (dateStr) => {
                                     </span>
                                 </td>
 
-                                <!-- Aksi Detail -->
+                                <!-- Aksi Detail (Tetap bisa diklik termasuk pada status Cancel) -->
                                 <td class="py-4 px-6 text-center whitespace-nowrap">
                                     <button
                                         type="button"

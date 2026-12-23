@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Toko;
 
 use App\Http\Controllers\Controller;
+use App\Models\Apparel;
 use App\Models\AppNotification;
 use App\Models\DateNegotiation;
 use App\Models\Konveksi;
@@ -198,6 +199,7 @@ class TokoDashboardController extends Controller
 
         $nextOrderId = Order::generateNextOrderId();
         $konveksis = Konveksi::orderBy('nama')->get(['id', 'nama']);
+        $apparels = Apparel::with('material:id,nama,stok,satuan')->orderBy('kode')->get();
 
         return Inertia::render('Toko/Dashboard', [
             'greeting' => $greeting,
@@ -216,6 +218,7 @@ class TokoDashboardController extends Controller
             'feed_aktivitas' => $feedAktivitas,
             'next_order_id' => $nextOrderId,
             'konveksis' => $konveksis,
+            'apparels' => $apparels,
         ]);
     }
 }

@@ -3,17 +3,11 @@ import { ref, computed, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import {
     X,
-    Calendar,
     CheckCircle2,
     Check,
     AlertTriangle,
-    Clock,
-    Factory,
-    MessageSquare,
-    FileText,
     AlertCircle,
-    CalendarClock,
-    RefreshCw
+    CalendarClock
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -33,13 +27,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
-// Tab bawaan default adalah Jadwal & progres sesuai Figma
 const activeTab = ref('jadwal'); // 'ringkasan', 'jadwal', 'riwayat'
-
-// Form Persetujuan Pesanan & Penetapan Konveksi
-const approveForm = useForm({
-    konveksi_id: '',
-});
 
 // Modal Pop-up Negosiasi Tanggal oleh Admin Gudang
 const showNegotiateModal = ref(false);
@@ -48,28 +36,35 @@ const negotiateForm = useForm({
     catatan: '',
 });
 
-// Modal Pop-up Batalkan Pesanan oleh Admin Gudang
-const showCancelModal = ref(false);
-const cancelForm = useForm({
-    alasan_pembatalan: '',
+// Form Penjadwalan 3 Tahap Khusus Konveksi: Jahit, Obras, Packing
+const scheduleForm = useForm({
+    stages: [
+        { tahap: 'jahit', mulai: '', estimasi_selesai: '', status_tahap: 'belum_dimulai' },
+        { tahap: 'obras', mulai: '', estimasi_selesai: '', status_tahap: 'belum_dimulai' },
+        { tahap: 'packing', mulai: '', estimasi_selesai: '', status_tahap: 'belum_dimulai' },
+    ],
 });
 
-const handleCancelSubmit = () => {
-    if (!props.order) return;
-    showCancelModal.value = false;
-    alert(`Pesanan ${props.order.id_pesanan} dibatalkan.`);
-    emit('close');
-};
+const stageInfo = [
+    { key: 'jahit', number: 1, name: 'Jahit' },
+    { key: 'obras', number: 2, name: 'Obras' },
+    { key: 'packing', number: 3, name: 'Packing' },
+];
 
-// Form Penjadwalan 4 Tahap Produksi
-const scheduleForm = useForm({
-    konveksi_id: '',
-    stages: [
-        { tahap: 'pemotongan', mulai: '', estimasi_selesai: '', status_tahap: 'belum_dimulai', catatan: '' },
-        { tahap: 'sablon', mulai: '', estimasi_selesai: '', status_tahap: 'belum_dimulai', catatan: '' },
-        { tahap: 'konveksi', mulai: '', estimasi_selesai: '', status_tahap: 'belum_dimulai', catatan: '' },
-        { tahap: 'qc_gudang', mulai: '', estimasi_selesai: '', status_tahap: 'belum_dimulai', catatan: '' },
-    ],
+// Batas tanggal target untuk progres konveksi (maksimal tanggal tahap konveksi)
+const konveksiDeadline = computed(() => {
+    if (!props.order) return '';
+    if (props.order.konveksi_deadline) return String(props.order.konveksi_deadline).split('T')[0];
+    const konvStage = props.order.stages?.find((s) => s.tahap === 'konveksi');
+    const raw = konvStage?.estimasi_selesai || props.order.estimasi_gudang || props.order.target_selesai || '';
+    return raw ? String(raw).split('T')[0] : '';
+});
+
+const konveksiStartMin = computed(() => {
+    if (!props.order) return '';
+    if (props.order.konveksi_start_min) return String(props.order.konveksi_start_min).split('T')[0];
+    const konvStage = props.order.stages?.find((s) => s.tahap === 'konveksi');
+    return konvStage?.mulai ? String(konvStage.mulai).split('T')[0] : '';
 });
 
 // Inisialisasi data form saat order berubah
@@ -78,43 +73,29 @@ watch(
     (newOrder) => {
         if (!newOrder) return;
         activeTab.value = 'jadwal';
-        approveForm.konveksi_id = newOrder.konveksi_id || '';
-        scheduleForm.konveksi_id = newOrder.konveksi_id || '';
 
-        const stageKeys = ['pemotongan', 'sablon', 'konveksi', 'qc_gudang'];
+        const stageKeys = ['jahit', 'obras', 'packing'];
         scheduleForm.stages = stageKeys.map((key) => {
             const found = newOrder.stages?.find((s) => s.tahap === key);
+            const fallbackStatus = newOrder[`konveksi_${key}`] || 'belum_dimulai';
             return {
                 tahap: key,
-                mulai: found?.mulai ? found.mulai.substring(0, 10) : '',
-                estimasi_selesai: found?.estimasi_selesai ? found.estimasi_selesai.substring(0, 10) : '',
-                status_tahap: found?.status_tahap || 'belum_dimulai',
-                catatan: found?.catatan || '',
+                mulai: found?.mulai ? String(found.mulai).substring(0, 10) : '',
+                estimasi_selesai: found?.estimasi_selesai ? String(found.estimasi_selesai).substring(0, 10) : '',
+                status_tahap: found?.status_tahap || fallbackStatus,
             };
         });
     },
     { immediate: true }
 );
 
-// Submit Setujui Pesanan
-const handleApprove = () => {
-    if (!props.order) return;
-    approveForm.post(`/gudang/orders/${props.order.id}/approve`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            emit('close');
-        },
-    });
-};
-
-// Buka Modal Negosiasi
 const openNegotiateModal = () => {
-    negotiateForm.estimasi_usulan = props.order?.estimasi_gudang || props.order?.target_selesai || '';
+    const rawDate = props.order?.estimasi_gudang || props.order?.target_selesai || '';
+    negotiateForm.estimasi_usulan = rawDate ? String(rawDate).substring(0, 10) : '';
     negotiateForm.catatan = '';
     showNegotiateModal.value = true;
 };
 
-// Submit Negosiasi Tanggal
 const handleNegotiateSubmit = () => {
     if (!props.order) return;
     negotiateForm.post(`/gudang/orders/${props.order.id}/negotiate`, {
@@ -126,54 +107,66 @@ const handleNegotiateSubmit = () => {
     });
 };
 
-// 6 Tahapan untuk Stepper
-const steps = [
-    { key: 'pesanan', label: 'Pesanan' },
-    { key: 'pemotongan', label: 'Pemotongan' },
-    { key: 'sablon', label: 'Sablon' },
-    { key: 'konveksi', label: 'Konveksi' },
-    { key: 'qc_gudang', label: 'QC Gudang' },
-    { key: 'selesai', label: 'Selesai' },
-];
-
-const currentStepIndex = computed(() => {
-    if (!props.order) return 0;
-    if (props.order.current_step_index !== undefined) {
-        return props.order.current_step_index;
+const formatDate = (dateStr) => {
+    if (!dateStr) return '-';
+    const clean = String(dateStr).split('T')[0];
+    try {
+        const d = new Date(clean + 'T00:00:00');
+        return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch {
+        return clean;
     }
-    const map = {
-        menunggu_persetujuan: 0,
-        pemotongan: 1,
-        sablon: 2,
-        dalam_produksi: 3,
-        qc_gudang: 4,
-        selesai: 5,
-        negosiasi: 0,
-        dibatalkan: -1,
-    };
-    return map[props.order.status] ?? 0;
+};
+
+// Validasi tanggal sekuensial & batas target progres konveksi
+const dateErrors = computed(() => {
+    const errs = [];
+    const titles = { jahit: 'Jahit', obras: 'Obras', packing: 'Packing' };
+    const deadline = konveksiDeadline.value;
+
+    for (let i = 0; i < scheduleForm.stages.length; i++) {
+        const st = scheduleForm.stages[i];
+        const name = titles[st.tahap];
+        if (st.mulai && st.estimasi_selesai && st.estimasi_selesai < st.mulai) {
+            errs.push({ stageIndex: i, message: `Estimasi selesai ${name} tidak boleh lebih awal dari tanggal mulai.` });
+        }
+        if (deadline && st.mulai && st.mulai > deadline) {
+            errs.push({ stageIndex: i, message: `Tanggal mulai ${name} tidak boleh melebihi target konveksi (${deadline}).` });
+        }
+        if (deadline && st.estimasi_selesai && st.estimasi_selesai > deadline) {
+            errs.push({ stageIndex: i, message: `Estimasi selesai ${name} tidak boleh melebihi target konveksi (${deadline}).` });
+        }
+    }
+
+    for (let i = 1; i < scheduleForm.stages.length; i++) {
+        const prev = scheduleForm.stages[i - 1];
+        const curr = scheduleForm.stages[i];
+        if (prev.estimasi_selesai && curr.mulai && curr.mulai < prev.estimasi_selesai) {
+            errs.push({
+                stageIndex: i,
+                message: `Tanggal mulai ${titles[curr.tahap]} tidak boleh mendahului selesai ${titles[prev.tahap]} (${prev.estimasi_selesai}).`,
+            });
+        }
+    }
+
+    return errs;
 });
 
-// Metadata 4 Tahap Produksi Sesuai Figma
-const stageInfo = [
-    { key: 'pemotongan', number: 1, name: 'Pemotongan', sub: 'Operasional oleh Admin Gudang' },
-    { key: 'sablon', number: 2, name: 'Sablon', sub: 'Operasional oleh Admin Gudang' },
-    { key: 'konveksi', number: 3, name: 'Produksi Konveksi', sub: 'Dikerjakan mitra konveksi' },
-    { key: 'qc_gudang', number: 4, name: 'QC Gudang', sub: 'Pemeriksaan di gudang' },
-];
+const getMinStartDate = (index) => {
+    if (index === 0) return konveksiStartMin.value || '';
+    const prev = scheduleForm.stages[index - 1];
+    return prev?.estimasi_selesai || konveksiStartMin.value || '';
+};
 
-// Validasi Form Jadwal
 const canSaveSchedule = computed(() => {
-    if (!scheduleForm.konveksi_id) return false;
-    for (const st of scheduleForm.stages) {
-        if (!st.mulai || !st.estimasi_selesai) return false;
-    }
-    return true;
+    if (!props.order) return false;
+    if (props.order.status === 'dibatalkan') return false;
+    return dateErrors.value.length === 0;
 });
 
 const handleSaveSchedule = () => {
     if (!props.order || !canSaveSchedule.value) return;
-    scheduleForm.post(`/gudang/orders/${props.order.id}/schedule`, {
+    scheduleForm.post(`/gudang/progres-konveksi/${props.order.id}`, {
         preserveScroll: true,
         onSuccess: () => {
             emit('close');
@@ -190,11 +183,11 @@ const getStatusBadge = (status) => {
         case 'dalam_produksi':
             return { label: 'Produksi Konveksi', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200/60' };
         case 'qc_gudang':
-            return { label: 'QC Gudang', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200/60' };
+            return { label: 'Menunggu QC', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200/60' };
         case 'selesai':
             return { label: 'Selesai', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200/60' };
         case 'dibatalkan':
-            return { label: 'Dibatalkan', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200/60' };
+            return { label: 'Cancel', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200/60' };
         default:
             return { label: status, bg: 'bg-slate-50', text: 'text-slate-700', border: 'border-slate-200/60' };
     }
@@ -204,11 +197,11 @@ const getStatusBadge = (status) => {
 <template>
     <div
         v-if="show && order"
-        class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/40 backdrop-blur-xs overflow-y-auto"
+        class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/40 backdrop-blur-xs overflow-hidden"
         @click.self="emit('close')"
     >
-        <div class="bg-white rounded-3xl border border-slate-100 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-6 sm:p-7">
-            <!-- Header Modal Sesuai Figma -->
+        <div class="bg-white rounded-3xl border border-slate-100 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden p-6 sm:p-7">
+            <!-- Header Modal -->
             <div class="flex items-start justify-between pb-3 shrink-0">
                 <div>
                     <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
@@ -220,7 +213,10 @@ const getStatusBadge = (status) => {
                     <div class="mt-2 flex items-center gap-2">
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-100">
                             <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-                            <span>{{ getStatusBadge(order.status).label }} &bull; Terakhir diperbarui 8 menit lalu</span>
+                            <span>{{ order.is_rework ? `Rework (${order.qc_ditolak} pcs)` : getStatusBadge(order.status).label }}</span>
+                        </span>
+                        <span v-if="konveksiDeadline" class="text-[11px] text-slate-500 font-medium">
+                            Target konveksi: <strong class="text-slate-800">{{ formatDate(konveksiDeadline) }}</strong>
                         </span>
                     </div>
                 </div>
@@ -234,7 +230,7 @@ const getStatusBadge = (status) => {
                 </button>
             </div>
 
-            <!-- Tab Navigasi: Ringkasan, Jadwal & progres, Riwayat -->
+            <!-- Tab Navigasi -->
             <div class="flex items-center gap-6 border-b border-slate-100 mt-2 shrink-0">
                 <button
                     type="button"
@@ -250,7 +246,7 @@ const getStatusBadge = (status) => {
                     class="pb-2.5 text-xs font-bold transition border-b-2 cursor-pointer"
                     :class="activeTab === 'jadwal' ? 'border-[#7A1228] text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-700'"
                 >
-                    Jadwal & progres
+                    Jadwal & progres konveksi
                 </button>
                 <button
                     type="button"
@@ -282,108 +278,101 @@ const getStatusBadge = (status) => {
                             </div>
                             <div>
                                 <span class="text-slate-400 text-[11px] block">Target Selesai</span>
-                                <span class="font-bold text-slate-800">{{ order.target_selesai }}</span>
+                                <span class="font-bold text-slate-800">{{ order.formatted_target || formatDate(order.target_selesai) }}</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- TAB 2: JADWAL & PROGRES (SESUAI GAMBAR FIGMA IMAGE 2) -->
+                <!-- TAB 2: JADWAL & PROGRES KONVEKSI (3 Tahap: Jahit, Obras, Packing) -->
                 <div v-if="activeTab === 'jadwal'" class="space-y-4">
-                    <!-- Header Section Jadwal -->
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">
-                                Jadwal produksi gudang
-                            </h3>
-                            <p class="text-xs text-slate-400 mt-0.5">
-                                Isi estimasi dan status untuk setiap tahap operasional.
+                    <!-- Banner Rework -->
+                    <div
+                        v-if="order.is_rework"
+                        class="rounded-2xl p-3.5 border bg-amber-50 border-amber-300 text-amber-900 flex items-start gap-3 text-xs"
+                    >
+                        <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div class="space-y-0.5">
+                            <p class="font-bold">Rework Diperlukan: {{ order.qc_ditolak }} pcs</p>
+                            <p class="text-[11px] text-amber-800">
+                                {{ order.qc_lulus || 0 }} / {{ order.jumlah }} pcs lulus QC
                             </p>
                         </div>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-slate-900">
+                            Jadwal progres konveksi
+                        </h3>
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-100">
                             <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-                            <span>Produksi Konveksi</span>
+                            <span>{{ getStatusBadge(order.status).label }}</span>
                         </span>
                     </div>
 
-                    <!-- Dropdown Tempat Konveksi * Sesuai Figma -->
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                            Tempat Konveksi <span class="text-rose-500">*</span>
-                        </label>
-                        <select
-                            v-model="scheduleForm.konveksi_id"
-                            class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition cursor-pointer"
-                        >
-                            <option value="">Pilih Konveksi</option>
-                            <option v-for="kv in konveksis" :key="kv.id" :value="kv.id">
-                                {{ kv.nama }}
-                            </option>
-                        </select>
-                    </div>
-
-                    <!-- 4 Kartu Tahap Operasional Sesuai Figma -->
+                    <!-- 3 Kartu Tahap Konveksi: Jahit, Obras, Packing -->
                     <div class="space-y-3">
                         <div
                             v-for="(info, index) in stageInfo"
                             :key="info.key"
-                            class="p-4 rounded-2xl border border-slate-200/90 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs"
+                            class="p-4 rounded-2xl border border-slate-200/90 bg-white space-y-2 shadow-2xs"
                         >
-                            <!-- Nama Tahap & Nomor -->
-                            <div class="flex items-center gap-3 min-w-[190px]">
-                                <div class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-bold text-xs flex items-center justify-center shrink-0">
-                                    {{ info.number }}
-                                </div>
-                                <div>
+                            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div class="flex items-center gap-3 min-w-[160px]">
+                                    <div class="w-7 h-7 rounded-full bg-[#FDF2F4] text-[#7A1228] font-bold text-xs flex items-center justify-center shrink-0">
+                                        {{ info.number }}
+                                    </div>
                                     <div class="text-xs font-bold text-slate-900">
                                         {{ info.name }}
                                     </div>
-                                    <div class="text-[11px] text-slate-400 mt-0.5">
-                                        {{ info.sub }}
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 max-w-xl">
+                                    <div>
+                                        <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">MULAI</label>
+                                        <input
+                                            v-model="scheduleForm.stages[index].mulai"
+                                            type="date"
+                                            :min="getMinStartDate(index) || undefined"
+                                            :max="konveksiDeadline || undefined"
+                                            class="w-full px-2.5 py-1.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-[#7A1228] outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">ESTIMASI SELESAI</label>
+                                        <input
+                                            v-model="scheduleForm.stages[index].estimasi_selesai"
+                                            type="date"
+                                            :min="scheduleForm.stages[index].mulai || getMinStartDate(index) || undefined"
+                                            :max="konveksiDeadline || undefined"
+                                            class="w-full px-2.5 py-1.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-[#7A1228] outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">STATUS TAHAP</label>
+                                        <select
+                                            v-model="scheduleForm.stages[index].status_tahap"
+                                            class="w-full px-2.5 py-1.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-[#7A1228] outline-none cursor-pointer"
+                                        >
+                                            <option value="belum_dimulai">Belum Dimulai</option>
+                                            <option value="sedang_dikerjakan">Sedang Dikerjakan</option>
+                                            <option value="selesai">Selesai</option>
+                                        </select>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Input Tanggal & Status -->
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 max-w-xl">
-                                <div>
-                                    <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">MULAI</label>
-                                    <input
-                                        v-model="scheduleForm.stages[index].mulai"
-                                        type="date"
-                                        class="w-full px-2.5 py-1.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-[#7A1228] outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">ESTIMASI SELESAI</label>
-                                    <input
-                                        v-model="scheduleForm.stages[index].estimasi_selesai"
-                                        type="date"
-                                        class="w-full px-2.5 py-1.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-[#7A1228] outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">STATUS TAHAP</label>
-                                    <select
-                                        v-model="scheduleForm.stages[index].status_tahap"
-                                        class="w-full px-2.5 py-1.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-lg focus:border-[#7A1228] outline-none cursor-pointer"
-                                    >
-                                        <option value="belum_dimulai">Belum Dimulai</option>
-                                        <option value="sedang_dikerjakan">Sedang Dikerjakan</option>
-                                        <option value="selesai">Selesai</option>
-                                    </select>
-                                </div>
+                            <div
+                                v-if="dateErrors.some(e => e.stageIndex === index)"
+                                class="text-rose-600 text-[11px] font-semibold flex items-center gap-1.5"
+                            >
+                                <AlertCircle class="w-3.5 h-3.5" />
+                                <span>{{ dateErrors.find(e => e.stageIndex === index)?.message }}</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Box Peringatan Divisi Lapangan Sesuai Mockup Figma -->
-                    <div class="bg-[#FFFDF5] border border-amber-200/80 rounded-xl p-3 flex items-center gap-2.5 text-xs text-amber-800">
-                        <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>Status Pemotongan dan Sablon diperbarui oleh Admin Gudang karena divisi lapangan tidak memiliki komputer khusus.</span>
-                    </div>
-
-                    <!-- Tombol Simpan Jadwal Produksi -->
+                    <!-- Tombol Simpan Jadwal Konveksi -->
                     <div class="flex justify-end pt-1">
                         <button
                             type="button"
@@ -392,7 +381,7 @@ const getStatusBadge = (status) => {
                             class="px-5 py-2.5 rounded-xl bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold transition flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs"
                         >
                             <Check class="w-4 h-4 stroke-[2.5]" />
-                            <span>{{ scheduleForm.processing ? 'Menyimpan...' : 'Simpan jadwal produksi' }}</span>
+                            <span>{{ scheduleForm.processing ? 'Menyimpan...' : 'Simpan jadwal konveksi' }}</span>
                         </button>
                     </div>
                 </div>
@@ -413,9 +402,8 @@ const getStatusBadge = (status) => {
                 </div>
             </div>
 
-            <!-- Footer Modal Sesuai UI Mockup Figma (Image 2) -->
+            <!-- Footer Modal -->
             <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-                <!-- Kiri: Negosiasi Tanggal -->
                 <button
                     type="button"
                     @click="openNegotiateModal"
@@ -425,37 +413,15 @@ const getStatusBadge = (status) => {
                     <span>Negosiasi tanggal</span>
                 </button>
 
-                <!-- Kanan: Pilih Konveksi + Setujui Pesanan + Batalkan -->
-                <div class="flex items-center gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap justify-end">
-                    <select
-                        v-model="approveForm.konveksi_id"
-                        class="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 outline-none focus:border-[#7A1228] cursor-pointer"
-                    >
-                        <option value="">Pilih Konveksi</option>
-                        <option v-for="kv in konveksis" :key="kv.id" :value="kv.id">
-                            {{ kv.nama }}
-                        </option>
-                    </select>
-
-                    <button
-                        type="button"
-                        @click="handleApprove"
-                        :disabled="!approveForm.konveksi_id || approveForm.processing || order.status === 'dibatalkan'"
-                        class="px-5 py-2.5 rounded-xl bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs whitespace-nowrap"
-                    >
-                        <CheckCircle2 class="w-4 h-4" />
-                        <span>Setujui pesanan</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="showCancelModal = true"
-                        class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap"
-                    >
-                        <X class="w-4 h-4 text-rose-500" />
-                        <span>Batalkan</span>
-                    </button>
-                </div>
+                <button
+                    type="button"
+                    @click="handleSaveSchedule"
+                    :disabled="!canSaveSchedule || scheduleForm.processing"
+                    class="px-5 py-2.5 rounded-xl bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs whitespace-nowrap"
+                >
+                    <CheckCircle2 class="w-4 h-4" />
+                    <span>{{ scheduleForm.processing ? 'Memperbarui...' : 'Update pesanan' }}</span>
+                </button>
             </div>
         </div>
 
@@ -523,4 +489,3 @@ const getStatusBadge = (status) => {
         </div>
     </div>
 </template>
-

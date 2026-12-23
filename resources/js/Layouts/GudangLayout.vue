@@ -32,7 +32,7 @@ const props = defineProps({
 
 const page = usePage();
 const authUser = computed(() => page.props.auth?.user);
-const unreadCount = computed(() => page.props.unreadNotificationsCount || 2);
+const unreadCount = computed(() => page.props.unreadNotificationsCount ?? 0);
 
 // Toast Notification System
 const activeToast = ref(null);
@@ -69,7 +69,7 @@ watch(
 const showMobileMenu = ref(false);
 const showLogoutModal = ref(false);
 
-const navItems = [
+const navItems = computed(() => [
     {
         name: 'Dashboard',
         route: '/gudang/dashboard',
@@ -110,7 +110,7 @@ const navItems = [
         name: 'Notifikasi',
         route: '/gudang/notifications',
         icon: Bell,
-        badge: 3,
+        badge: unreadCount.value,
         activeRule: (url) => url.startsWith('/gudang/notifications'),
     },
     {
@@ -119,7 +119,7 @@ const navItems = [
         icon: User,
         activeRule: (url) => url.startsWith('/gudang/profile'),
     },
-];
+]);
 
 const handleLogout = () => {
     router.post('/logout');
@@ -139,7 +139,7 @@ const handleLogout = () => {
         >
             <div
                 v-if="activeToast"
-                class="fixed top-5 right-5 z-50 max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-start gap-3 pointer-events-auto"
+                class="fixed top-5 right-5 z-[9999] max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-start gap-3 pointer-events-auto"
             >
                 <div
                     class="p-2 rounded-xl shrink-0"
@@ -300,7 +300,7 @@ const handleLogout = () => {
                         class="w-9 h-9 rounded-xl bg-white border border-slate-200/90 text-slate-600 hover:text-[#7A1228] hover:border-[#F7D6DC] flex items-center justify-center shadow-2xs relative transition"
                     >
                         <Bell class="w-4 h-4" />
-                        <span class="absolute top-1.5 right-1.5 w-2 h-2 bg-[#7A1228] rounded-full"></span>
+                        <span v-if="unreadCount > 0" class="absolute top-1.5 right-1.5 w-2 h-2 bg-[#7A1228] rounded-full"></span>
                     </Link>
 
                     <Link

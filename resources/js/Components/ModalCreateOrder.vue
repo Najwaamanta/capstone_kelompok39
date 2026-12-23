@@ -1,6 +1,6 @@
 <script setup>
 import { useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { X, Plus, Calendar, Hash, Users, Sparkles } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -11,6 +11,10 @@ const props = defineProps({
     nextOrderId: {
         type: String,
         default: 'ORD-2611-001',
+    },
+    apparels: {
+        type: Array,
+        default: () => [],
     },
 });
 
@@ -24,6 +28,18 @@ const form = useForm({
     jumlah: '',
     target_selesai: '',
     catatan: '',
+});
+
+const selectedApparel = computed(() => {
+    if (!form.kode_seri) return null;
+    return props.apparels.find((a) => a.kode === form.kode_seri) || null;
+});
+
+const estimatedFabricNeeded = computed(() => {
+    if (!selectedApparel.value || !form.jumlah) return null;
+    const qty = Number(form.jumlah);
+    if (!qty || qty <= 0) return null;
+    return Number((qty * Number(selectedApparel.value.kebutuhan_per_pcs || 0)).toFixed(2));
 });
 
 const closeModal = () => {
@@ -56,7 +72,6 @@ const submitOrder = () => {
                     </div>
                     <div>
                         <h2 class="text-lg font-bold text-slate-900 tracking-tight">Buat Pesanan Baru</h2>
-                        <p class="text-xs text-slate-500">Input data pesanan dari Customer untuk diteruskan ke Gudang</p>
                     </div>
                 </div>
                 <button
@@ -108,15 +123,24 @@ const submitOrder = () => {
 
                     <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Kode Seri Produk <span class="text-rose-500">*</span>
+                            Pilihan Apparel (Kode Seri) <span class="text-rose-500">*</span>
                         </label>
-                        <input
+                        <select
                             v-model="form.kode_seri"
-                            type="text"
-                            placeholder="Contoh: HB-TSHIRT-2026"
-                            class="w-full px-4 py-2.5 rounded-xl border text-sm font-mono transition-all outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228]"
+                            class="w-full px-4 py-2.5 rounded-xl border text-sm bg-white transition-all outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228] cursor-pointer"
                             :class="form.errors.kode_seri ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 hover:border-slate-300'"
-                        />
+                        >
+                            <option value="">-- Pilih Master Apparel --</option>
+                            <option v-for="app in apparels" :key="app.id" :value="app.kode">
+                                {{ app.kode }} — {{ app.nama }} ({{ app.kebutuhan }})
+                            </option>
+                        </select>
+                        <p v-if="selectedApparel" class="text-[11px] text-slate-500 mt-1">
+                            Bahan: <strong class="text-slate-700">{{ selectedApparel.bahan }}</strong>
+                            <span v-if="estimatedFabricNeeded !== null">
+                                · Estimasi butuh: <strong class="text-[#7A1228]">{{ estimatedFabricNeeded }} {{ selectedApparel.satuan }}</strong>
+                            </span>
+                        </p>
                         <p v-if="form.errors.kode_seri" class="text-xs text-rose-600 mt-1">
                             {{ form.errors.kode_seri }}
                         </p>
@@ -157,19 +181,6 @@ const submitOrder = () => {
                             {{ form.errors.target_selesai }}
                         </p>
                     </div>
-                </div>
-
-                <!-- Tempat Konveksi (Read-only keterangan biasa) -->
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                        Tempat Konveksi
-                    </label>
-                    <input
-                        type="text"
-                        value="Ditetapkan Admin Gudang"
-                        disabled
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 italic text-sm cursor-not-allowed select-none"
-                    />
                 </div>
 
                 <!-- Catatan Khusus -->

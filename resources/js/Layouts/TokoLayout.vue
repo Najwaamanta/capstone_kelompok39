@@ -112,7 +112,7 @@ const handleLogout = () => {
         >
             <div
                 v-if="activeToast"
-                class="fixed top-5 right-5 z-50 max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-start gap-3 pointer-events-auto"
+                class="fixed top-5 right-5 z-[9999] max-w-sm w-full bg-white rounded-2xl shadow-xl border border-gray-100 p-4 flex items-start gap-3 pointer-events-auto"
             >
                 <div
                     class="p-2 rounded-xl shrink-0"

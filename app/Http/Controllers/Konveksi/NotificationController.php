@@ -3,54 +3,69 @@
 namespace App\Http\Controllers\Konveksi;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppNotification;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class NotificationController extends Controller
 {
-    /**
-     * Display notifications for Admin Konveksi matching design.
-     */
     public function index(Request $request): Response
     {
-        $notifications = [
-            [
-                'id' => 1,
-                'title' => 'Progres konveksi diperbarui',
-                'description' => 'ORD-2506-018 masuk tahap Produksi Konveksi.',
-                'time_ago' => '8 menit lalu',
-                'is_unread' => true,
-                'type' => 'factory',
-            ],
-            [
-                'id' => 2,
-                'title' => 'Negosiasi tanggal menunggu respons',
-                'description' => 'Estimasi ORD-2506-017 diusulkan menjadi 26 Jun 2025.',
-                'time_ago' => '32 menit lalu',
-                'is_unread' => true,
-                'type' => 'calendar',
-            ],
-            [
-                'id' => 3,
-                'title' => 'Pesanan baru diterima',
-                'description' => 'ORD-2506-018 dari Maison Aurelia telah diteruskan.',
-                'time_ago' => 'Kemarin, 16.42',
-                'is_unread' => false,
-                'type' => 'file',
-            ],
-            [
-                'id' => 4,
-                'title' => 'Hasil QC: Lulus',
-                'description' => 'Seluruh 60 pcs ORD-2506-015 lulus pemeriksaan.',
-                'time_ago' => 'Kemarin, 14.20',
-                'is_unread' => false,
-                'type' => 'qc',
-            ],
-        ];
+        Carbon::setLocale('id');
+        $user = Auth::user();
+        $tab = $request->input('tab', 'semua');
+
+        $query = AppNotification::with([
+            'order.konveksi',
+            'order.stages',
+            'order.histories.user',
+            'order.negotiations',
+        ])
+            ->forUserOrRole($user)
+            ->latest();
+
+        if ($tab === 'belum_dibaca') {
+            $query->unread();
+        }
+
+        $notifications = $query->paginate(15)->withQueryString();
+
+        $notifications->getCollection()->transform(function ($item) {
+            $item->time_ago = $item->created_at->diffForHumans();
+            $item->formatted_created_at = $item->created_at->isoFormat('D MMMM Y, HH:mm');
+
+            if ($item->order) {
+                $item->job = PekerjaanController::formatOrderToJob($item->order);
+            }
+
+            return $item;
+        });
+
+        $unreadCount = AppNotification::forUserOrRole($user)->unread()->count();
+        $totalCount  = AppNotification::forUserOrRole($user)->count();
 
         return Inertia::render('Konveksi/Notifications/Index', [
             'notifications' => $notifications,
+            'tab'           => $tab,
+            'unread_count'  => $unreadCount,
+            'total_count'   => $totalCount,
         ]);
+    }
+
+    public function markAsRead(Request $request, AppNotification $notification)
+    {
+        $notification->update(['dibaca' => true]);
+        return redirect()->back();
+    }
+
+    public function markAllAsRead(Request $request)
+    {
+        $user = Auth::user();
+        AppNotification::forUserOrRole($user)->unread()->update(['dibaca' => true]);
+
+        return redirect()->back()->with('success', 'Semua notifikasi telah ditandai dibaca.');
     }
 }

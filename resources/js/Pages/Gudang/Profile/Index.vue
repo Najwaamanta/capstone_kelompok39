@@ -4,8 +4,10 @@ import { Head, useForm } from '@inertiajs/vue3';
 import GudangLayout from '@/Layouts/GudangLayout.vue';
 import {
     Lock,
+    CheckCircle2,
     X,
-    CheckCircle2
+    Eye,
+    EyeOff
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -15,35 +17,43 @@ const props = defineProps({
     },
 });
 
-// Form Data Pribadi (Nama, Email, Telepon)
-const profileForm = useForm({
-    name: props.user.name || 'Raka Pratama',
-    email: props.user.email || 'raka@liliebelle.co.id',
-    phone: props.user.phone || '0812 3456 7890',
+const personalForm = useForm({
+    name: props.user.name || '',
+    email: props.user.email || '',
+    phone: props.user.phone || '',
 });
 
-const submitProfile = () => {
-    profileForm.put('/gudang/profile', {
-        preserveScroll: true,
-    });
-};
-
-// Modal & Form Ubah Kata Sandi
-const showPasswordModal = ref(false);
-
 const passwordForm = useForm({
-    name: props.user.name,
-    email: props.user.email,
+    name: props.user.name || '',
+    email: props.user.email || '',
     phone: props.user.phone || '',
     current_password: '',
     new_password: '',
     new_password_confirmation: '',
 });
 
+const showPasswordModal = ref(false);
+const showSuccessModal = ref(false);
+const successMessage = ref('');
+
+const showCurrentPassword = ref(false);
+const showNewPassword = ref(false);
+const showConfirmPassword = ref(false);
+
+const submitPersonalForm = () => {
+    personalForm.put('/gudang/profile', {
+        preserveScroll: true,
+        onSuccess: () => {
+            successMessage.value = 'Informasi profil Anda telah berhasil diperbarui dan disimpan ke dalam sistem.';
+            showSuccessModal.value = true;
+        },
+    });
+};
+
 const openPasswordModal = () => {
-    passwordForm.name = profileForm.name;
-    passwordForm.email = profileForm.email;
-    passwordForm.phone = profileForm.phone;
+    passwordForm.name = personalForm.name;
+    passwordForm.email = personalForm.email;
+    passwordForm.phone = personalForm.phone;
     passwordForm.current_password = '';
     passwordForm.new_password = '';
     passwordForm.new_password_confirmation = '';
@@ -51,274 +61,313 @@ const openPasswordModal = () => {
     showPasswordModal.value = true;
 };
 
-const closePasswordModal = () => {
-    showPasswordModal.value = false;
-    passwordForm.reset();
-    passwordForm.clearErrors();
-};
-
-const submitPassword = () => {
-    passwordForm.name = profileForm.name;
-    passwordForm.email = profileForm.email;
-    passwordForm.phone = profileForm.phone;
-
+const submitPasswordForm = () => {
+    passwordForm.name = personalForm.name;
+    passwordForm.email = personalForm.email;
+    passwordForm.phone = personalForm.phone;
     passwordForm.put('/gudang/profile', {
         preserveScroll: true,
         onSuccess: () => {
-            closePasswordModal();
+            showPasswordModal.value = false;
+            passwordForm.reset('current_password', 'new_password', 'new_password_confirmation');
+            successMessage.value = 'Kata sandi akun Anda telah berhasil diperbarui. Silakan gunakan kata sandi baru untuk login selanjutnya.';
+            showSuccessModal.value = true;
         },
     });
+};
+
+const closePasswordModal = () => {
+    if (passwordForm.processing) return;
+    showPasswordModal.value = false;
+    passwordForm.reset('current_password', 'new_password', 'new_password_confirmation');
+    passwordForm.clearErrors();
 };
 </script>
 
 <template>
-    <Head title="Profil Pengguna - LilieFlow" />
+    <Head title="Profil Pengguna - Admin Gudang" />
 
     <GudangLayout title="Profil" :breadcrumbs="['Profil']">
-        <div class="space-y-6 max-w-7xl mx-auto">
-            <!-- Header Section Sesuai Mockup Figma -->
-            <div class="pt-1">
-                <div class="text-[11px] font-extrabold tracking-wider text-[#7A1228] uppercase mb-1">
-                    AKUN SAYA
-                </div>
-                <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                    Profil pengguna
-                </h1>
-                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Kelola informasi akun yang digunakan dalam LilieFlow.
-                </p>
-            </div>
+        <div class="mb-6">
+            <h1 class="text-3xl font-extrabold text-[#1F2937] tracking-tight">
+                Profil pengguna
+            </h1>
+            <p class="text-sm text-[#6B7280] mt-1">
+                Kelola informasi akun yang digunakan dalam LilieFlow.
+            </p>
+        </div>
 
-            <!-- Baris Utama: Kartu Avatar (Kiri) & Kartu Informasi Pribadi (Kanan) -->
-            <div class="flex flex-col lg:flex-row items-stretch gap-6">
-                <!-- Kartu Avatar & Ringkasan Akun Sesuai Figma -->
-                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-2xs p-8 flex flex-col items-center justify-center text-center w-full lg:w-80 shrink-0">
-                    <!-- Lingkaran Avatar Inisial RP -->
-                    <div class="w-20 h-20 rounded-full bg-[#FDF1F3] text-[#7A1228] font-bold text-xl flex items-center justify-center select-none shadow-2xs">
-                        {{ user.initials || 'RP' }}
-                    </div>
-
-                    <!-- Nama Pengguna -->
-                    <h2 class="text-base font-bold text-slate-900 mt-4">
-                        {{ user.name }}
-                    </h2>
-
-                    <!-- Pill Role: Admin Gudang -->
-                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium text-slate-600 bg-slate-50 border border-slate-100 mt-2">
-                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                        <span>{{ user.role_label || 'Admin Gudang' }}</span>
-                    </div>
-
-                    <!-- Status Akun Aktif -->
-                    <p class="text-[11px] text-slate-400 mt-3 font-normal">
-                        Akun aktif sejak {{ user.formatted_created_at || 'Januari 2025' }}
-                    </p>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <!-- Left Card: Avatar & User Identity -->
+            <div class="lg:col-span-4 bg-white rounded-2xl p-8 border border-[#F0E6E8] shadow-xs flex flex-col items-center justify-center text-center">
+                <div class="w-24 h-24 rounded-full bg-[#F6E5E8] text-[#7A1228] font-bold text-2xl flex items-center justify-center mb-4 border border-[#F2D0D8]">
+                    {{ user.initials || 'AG' }}
                 </div>
 
-                <!-- Kartu Form Informasi Pribadi Sesuai Figma -->
-                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-2xs p-7 flex-1 flex flex-col justify-between">
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900">
-                            Informasi pribadi
-                        </h2>
-                        <p class="text-[11px] text-slate-400 mt-0.5">
-                            Pastikan informasi kontak Anda tetap terkini.
-                        </p>
-
-                        <!-- Form Grid 2x2 -->
-                        <form @submit.prevent="submitProfile" class="mt-5 space-y-4">
-                            <!-- Baris 1: Nama lengkap & Alamat email -->
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Nama lengkap
-                                    </label>
-                                    <input
-                                        v-model="profileForm.name"
-                                        type="text"
-                                        required
-                                        class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
-                                    />
-                                    <p v-if="profileForm.errors.name" class="text-[11px] text-rose-600 mt-1">
-                                        {{ profileForm.errors.name }}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Alamat email
-                                    </label>
-                                    <input
-                                        v-model="profileForm.email"
-                                        type="email"
-                                        required
-                                        class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
-                                    />
-                                    <p v-if="profileForm.errors.email" class="text-[11px] text-rose-600 mt-1">
-                                        {{ profileForm.errors.email }}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <!-- Baris 2: Nomor telepon & Peran -->
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Nomor telepon
-                                    </label>
-                                    <input
-                                        v-model="profileForm.phone"
-                                        type="text"
-                                        placeholder="0812 3456 7890"
-                                        class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
-                                    />
-                                    <p v-if="profileForm.errors.phone" class="text-[11px] text-rose-600 mt-1">
-                                        {{ profileForm.errors.phone }}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                                        Peran
-                                    </label>
-                                    <input
-                                        type="text"
-                                        :value="user.role_label || 'Admin Gudang'"
-                                        disabled
-                                        class="w-full px-3.5 py-2.5 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl cursor-not-allowed outline-none select-none"
-                                    />
-                                </div>
-                            </div>
-
-                            <!-- Tombol Simpan Perubahan di Kanan Bawah Sesuai Figma -->
-                            <div class="flex justify-end pt-3">
-                                <button
-                                    type="submit"
-                                    :disabled="profileForm.processing"
-                                    class="px-5 py-2.5 bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer disabled:opacity-50"
-                                >
-                                    <span>{{ profileForm.processing ? 'Menyimpan...' : 'Simpan perubahan' }}</span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Baris Kedua: Kartu Keamanan Akun Sesuai Figma -->
-            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-2xs p-7">
-                <h2 class="text-sm font-bold text-slate-900">
-                    Keamanan akun
+                <h2 class="text-lg font-bold text-[#1F2937]">
+                    {{ user.name }}
                 </h2>
-                <p class="text-[11px] text-slate-400 mt-0.5">
-                    Kata sandi tidak pernah ditampilkan dalam bentuk teks biasa.
-                </p>
 
-                <!-- Tombol Ubah Kata Sandi Sesuai Figma -->
-                <div class="pt-4">
-                    <button
-                        type="button"
-                        @click="openPasswordModal"
-                        class="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer shadow-2xs"
-                    >
-                        <Lock class="w-3.5 h-3.5 text-slate-600" />
-                        <span>Ubah kata sandi</span>
-                    </button>
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F1F3F5] text-[#495057] text-xs font-medium mt-2">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#868E96]"></span>
+                    <span>{{ user.role_label || 'Admin Gudang' }}</span>
                 </div>
+
+                <p class="text-xs text-[#9E8B90] mt-6">
+                    Akun aktif sejak {{ user.formatted_created_at || 'Januari 2025' }}
+                </p>
+            </div>
+
+            <!-- Right Card: Form Informasi Pribadi -->
+            <div class="lg:col-span-8 bg-white rounded-2xl border border-[#F0E6E8] shadow-xs flex flex-col justify-between overflow-hidden">
+                <form @submit.prevent="submitPersonalForm" class="flex-1 flex flex-col justify-between">
+                    <div>
+                        <div class="p-6 pb-4 border-b border-[#F0E6E8]">
+                            <h3 class="text-base font-bold text-[#1F2937]">
+                                Informasi pribadi
+                            </h3>
+                        </div>
+
+                        <div class="p-6 grid grid-cols-1 sm:grid-cols-2 gap-5">
+                            <div>
+                                <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                                    Nama lengkap
+                                </label>
+                                <input
+                                    v-model="personalForm.name"
+                                    type="text"
+                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-medium text-[#1F2937] focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] transition-colors"
+                                    required
+                                />
+                                <p v-if="personalForm.errors.name" class="text-xs text-rose-600 mt-1">
+                                    {{ personalForm.errors.name }}
+                                </p>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                                    Alamat email
+                                </label>
+                                <input
+                                    v-model="personalForm.email"
+                                    type="email"
+                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-medium text-[#1F2937] focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] transition-colors"
+                                    required
+                                />
+                                <p v-if="personalForm.errors.email" class="text-xs text-rose-600 mt-1">
+                                    {{ personalForm.errors.email }}
+                                </p>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                                    Nomor telepon
+                                </label>
+                                <input
+                                    v-model="personalForm.phone"
+                                    type="text"
+                                    placeholder="0812 3456 7890"
+                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-medium text-[#1F2937] focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] transition-colors"
+                                />
+                                <p v-if="personalForm.errors.phone" class="text-xs text-rose-600 mt-1">
+                                    {{ personalForm.errors.phone }}
+                                </p>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                                    Peran
+                                </label>
+                                <input
+                                    type="text"
+                                    :value="user.role_label || 'Admin Gudang'"
+                                    disabled
+                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-[#F8F9FA] text-xs font-medium text-[#6C757D] cursor-not-allowed select-none"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-6 py-4 border-t border-[#F0E6E8] flex justify-end">
+                        <button
+                            type="submit"
+                            :disabled="personalForm.processing"
+                            class="px-5 py-2.5 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors disabled:opacity-60 shadow-xs cursor-pointer"
+                        >
+                            {{ personalForm.processing ? 'Menyimpan...' : 'Simpan perubahan' }}
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
 
-        <!-- Modal Pop-up Ubah Kata Sandi -->
+        <!-- Lower Card: Keamanan Akun -->
+        <div class="mt-6 bg-white rounded-2xl border border-[#F0E6E8] shadow-xs overflow-hidden">
+            <div class="p-6 pb-4 border-b border-[#F0E6E8]">
+                <h3 class="text-base font-bold text-[#1F2937]">
+                    Keamanan akun
+                </h3>
+            </div>
+
+            <div class="p-6">
+                <button
+                    type="button"
+                    @click="openPasswordModal"
+                    class="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-xs font-bold text-[#1F2937] hover:bg-[#FDF1F3] hover:border-[#7A1228] hover:text-[#7A1228] transition-colors flex items-center gap-2 shadow-2xs cursor-pointer"
+                >
+                    <Lock class="w-4 h-4 text-[#5A4B50]" />
+                    <span>Ubah kata sandi</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal Ubah Kata Sandi -->
         <div
             v-if="showPasswordModal"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 overflow-y-auto"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
         >
-            <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 transition-all animate-in fade-in zoom-in-95 duration-150">
-                <!-- Header Modal -->
-                <div class="flex items-start justify-between pb-3 border-b border-slate-100">
-                    <div>
-                        <h3 class="text-base font-bold text-slate-900 tracking-tight">
-                            Ubah kata sandi
-                        </h3>
-                        <p class="text-xs text-slate-400 mt-0.5">
-                            Pastikan kata sandi baru Anda kuat dan aman.
-                        </p>
+            <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#F0E6E8]">
+                <div class="flex items-center justify-between pb-4 border-b border-[#F0E6E8]">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-[#FDF1F3] text-[#7A1228] flex items-center justify-center shrink-0">
+                            <Lock class="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-[#1F2937]">
+                                Ubah Kata Sandi Akun
+                            </h3>
+                            <p class="text-[11px] text-[#8E7E84]">
+                                Amankan akun Anda dengan kata sandi yang kuat.
+                            </p>
+                        </div>
                     </div>
-
                     <button
                         type="button"
                         @click="closePasswordModal"
-                        class="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+                        class="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
                     >
-                        <X class="w-4 h-4" />
+                        <X class="w-5 h-5" />
                     </button>
                 </div>
 
-                <!-- Form Password -->
-                <form @submit.prevent="submitPassword" class="space-y-4 mt-5">
+                <form @submit.prevent="submitPasswordForm" class="py-4 space-y-4">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                            Password Saat Ini <span class="text-rose-500">*</span>
+                        <label class="block text-xs font-semibold text-[#1F2937] mb-1">
+                            Kata Sandi Saat Ini
                         </label>
-                        <input
-                            v-model="passwordForm.current_password"
-                            type="password"
-                            required
-                            placeholder="Masukkan password saat ini"
-                            class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
-                        />
-                        <p v-if="passwordForm.errors.current_password" class="text-[11px] text-rose-600 mt-1">
+                        <div class="relative">
+                            <input
+                                v-model="passwordForm.current_password"
+                                :type="showCurrentPassword ? 'text' : 'password'"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] pr-10"
+                                placeholder="Masukkan kata sandi saat ini"
+                                required
+                            />
+                            <button
+                                type="button"
+                                @click="showCurrentPassword = !showCurrentPassword"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                            >
+                                <EyeOff v-if="showCurrentPassword" class="w-4 h-4" />
+                                <Eye v-else class="w-4 h-4" />
+                            </button>
+                        </div>
+                        <p v-if="passwordForm.errors.current_password" class="text-xs text-rose-600 mt-1">
                             {{ passwordForm.errors.current_password }}
                         </p>
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                            Password Baru <span class="text-rose-500">*</span>
+                        <label class="block text-xs font-semibold text-[#1F2937] mb-1">
+                            Kata Sandi Baru
                         </label>
-                        <input
-                            v-model="passwordForm.new_password"
-                            type="password"
-                            required
-                            placeholder="Minimal 8 karakter"
-                            class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
-                        />
-                        <p v-if="passwordForm.errors.new_password" class="text-[11px] text-rose-600 mt-1">
+                        <div class="relative">
+                            <input
+                                v-model="passwordForm.new_password"
+                                :type="showNewPassword ? 'text' : 'password'"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] pr-10"
+                                placeholder="Minimal 8 karakter"
+                                required
+                            />
+                            <button
+                                type="button"
+                                @click="showNewPassword = !showNewPassword"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                            >
+                                <EyeOff v-if="showNewPassword" class="w-4 h-4" />
+                                <Eye v-else class="w-4 h-4" />
+                            </button>
+                        </div>
+                        <p v-if="passwordForm.errors.new_password" class="text-xs text-rose-600 mt-1">
                             {{ passwordForm.errors.new_password }}
                         </p>
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                            Konfirmasi Password Baru <span class="text-rose-500">*</span>
+                        <label class="block text-xs font-semibold text-[#1F2937] mb-1">
+                            Konfirmasi Kata Sandi Baru
                         </label>
-                        <input
-                            v-model="passwordForm.new_password_confirmation"
-                            type="password"
-                            required
-                            placeholder="Ketik ulang password baru"
-                            class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
-                        />
+                        <div class="relative">
+                            <input
+                                v-model="passwordForm.new_password_confirmation"
+                                :type="showConfirmPassword ? 'text' : 'password'"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs focus:outline-none focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] pr-10"
+                                placeholder="Ulangi kata sandi baru"
+                                required
+                            />
+                            <button
+                                type="button"
+                                @click="showConfirmPassword = !showConfirmPassword"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                            >
+                                <EyeOff v-if="showConfirmPassword" class="w-4 h-4" />
+                                <Eye v-else class="w-4 h-4" />
+                            </button>
+                        </div>
                     </div>
 
-                    <!-- Footer Actions -->
-                    <div class="flex items-center justify-end gap-2.5 pt-3">
+                    <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-2.5">
                         <button
                             type="button"
                             @click="closePasswordModal"
-                            class="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer"
+                            class="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="passwordForm.processing"
-                            class="px-5 py-2.5 bg-[#7A1228] hover:bg-[#600e1f] text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer disabled:opacity-50"
+                            class="px-4 py-2 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors disabled:opacity-60 shadow-xs cursor-pointer"
                         >
-                            <span>{{ passwordForm.processing ? 'Menyimpan...' : 'Simpan kata sandi' }}</span>
+                            {{ passwordForm.processing ? 'Menyimpan...' : 'Perbarui Kata Sandi' }}
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- Pop-Up Modal Sukses -->
+        <div
+            v-if="showSuccessModal"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+        >
+            <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-[#F0E6E8] text-center">
+                <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 border border-emerald-100 shadow-xs">
+                    <CheckCircle2 class="w-9 h-9 stroke-[2.2]" />
+                </div>
+                <h3 class="text-lg font-bold text-[#1F2937] mb-1.5">
+                    Perubahan Berhasil Disimpan!
+                </h3>
+                <p class="text-xs text-[#6B7280] leading-relaxed mb-6">
+                    {{ successMessage }}
+                </p>
+                <button
+                    type="button"
+                    @click="showSuccessModal = false"
+                    class="w-full py-2.5 rounded-xl bg-[#7A1228] text-white text-xs font-bold hover:bg-[#600D1E] transition-colors shadow-xs cursor-pointer"
+                >
+                    Mengerti
+                </button>
             </div>
         </div>
     </GudangLayout>

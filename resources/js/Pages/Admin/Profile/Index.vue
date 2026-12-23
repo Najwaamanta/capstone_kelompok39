@@ -236,21 +236,6 @@ const submit = () => {
                             </div>
                         </div>
                     </div>
-
-                    <!-- Card 2: Security Advice Banner -->
-                    <div class="bg-gradient-to-br from-[#FFF9FA] to-[#FDF1F3] rounded-2xl p-5 border border-[#F6D0D8] shadow-xs">
-                        <div class="flex items-start gap-3">
-                            <div class="w-8 h-8 rounded-lg bg-[#7A1228] text-white flex items-center justify-center shrink-0 shadow-2xs">
-                                <LockKeyhole class="w-4 h-4" />
-                            </div>
-                            <div>
-                                <h4 class="text-xs font-bold text-[#2A0711]">Keamanan Akun Administrator</h4>
-                                <p class="text-[11px] text-[#6C555C] mt-1 leading-relaxed">
-                                    Sebagai Administrator dengan hak akses penuh, pastikan kata sandi Anda unik, tidak dibagikan ke orang lain, dan mengandung kombinasi huruf besar, angka, serta simbol.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 <!-- Right Column (8 cols): Form Edit Profil & Kata Sandi -->

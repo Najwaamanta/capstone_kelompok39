@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Gudang;
 
 use App\Http\Controllers\Controller;
+use App\Models\Apparel;
 use App\Models\AppNotification;
 use App\Models\DateNegotiation;
 use App\Models\Konveksi;
+use App\Models\Material;
 use App\Models\Order;
 use App\Models\OrderHistory;
 use App\Models\OrderStage;
@@ -23,7 +25,7 @@ class GudangOrderController extends Controller
         Carbon::setLocale('id');
 
         $query = Order::with(['konveksi', 'stages', 'negotiations.proposer', 'histories.user', 'creator'])
-            ->latest();
+            ->orderByPriority();
 
         // Search bar: ID Pesanan, Nama Customer, Kode Seri
         if ($search = $request->input('search')) {
@@ -96,19 +98,51 @@ class GudangOrderController extends Controller
     {
         $user = Auth::user();
 
-        $validated = $request->validate([
-            'konveksi_id' => ['required', 'exists:konveksis,id'],
-        ], [
-            'konveksi_id.required' => 'Tempat konveksi wajib dipilih sebelum menyetujui pesanan.',
-            'konveksi_id.exists' => 'Tempat konveksi yang dipilih tidak valid.',
-        ]);
+        // Validasi: jadwal produksi wajib diisi dan disimpan terlebih dahulu sebelum ACC
+        $hasScheduledStages = $order->stages()->whereNotNull('estimasi_selesai')->exists();
+        if (!$hasScheduledStages) {
+            return redirect()->back()->with('error', 'Jadwal produksi wajib diisi dan disimpan terlebih dahulu sebelum menyetujui pesanan.');
+        }
 
-        $konveksi = Konveksi::findOrFail($validated['konveksi_id']);
+        // Batasan entitas konveksi tunggal: selalu gunakan Konveksi Lilie Belle
+        $konveksi = Konveksi::firstOrCreate(['nama' => 'Konveksi Lilie Belle']);
 
         DB::beginTransaction();
         try {
+            // Validasi & Pengurangan Stok Kain (hanya sekali jika belum pernah dikurangi)
+            $apparel = $order->apparel_id
+                ? Apparel::find($order->apparel_id)
+                : Apparel::where('kode', $order->kode_seri)->first();
+
+            $stockNote = '';
+            $kebutuhanKain = $order->kebutuhan_kain;
+            $stokDikurangi = (bool) $order->stok_dikurangi;
+
+            if ($apparel && $apparel->material_id && !$stokDikurangi) {
+                $material = Material::where('id', $apparel->material_id)->lockForUpdate()->first();
+                if ($material) {
+                    $needed = round((float) $order->jumlah * (float) $apparel->kebutuhan_per_pcs, 2);
+                    if ((float) $material->stok < $needed) {
+                        DB::rollBack();
+                        return redirect()->back()->with(
+                            'error',
+                            "Stok kain {$material->nama} tidak mencukupi! Dibutuhkan {$needed} {$material->satuan} untuk {$order->jumlah} pcs {$apparel->kode}, sedangkan stok tersedia hanya {$material->stok} {$material->satuan}."
+                        );
+                    }
+
+                    $material->stok = round((float) $material->stok - $needed, 2);
+                    $material->save();
+                    $kebutuhanKain = $needed;
+                    $stokDikurangi = true;
+                    $stockNote = " Stok kain {$material->nama} berkurang {$needed} {$material->satuan} (sisa: {$material->stok} {$material->satuan}).";
+                }
+            }
+
             $order->update([
                 'konveksi_id' => $konveksi->id,
+                'apparel_id' => $apparel?->id ?? $order->apparel_id,
+                'kebutuhan_kain' => $kebutuhanKain,
+                'stok_dikurangi' => $stokDikurangi,
                 'status' => 'dalam_produksi',
             ]);
 
@@ -122,7 +156,7 @@ class GudangOrderController extends Controller
                 $user->id,
                 'admin_gudang',
                 'PESANAN_DISETUJUI',
-                "Pesanan disetujui oleh {$user->name} (Admin Gudang). Tempat konveksi ditetapkan ke {$konveksi->nama}. Status: Dalam Produksi."
+                "Pesanan disetujui oleh {$user->name} (Admin Gudang). Tempat konveksi ditetapkan ke {$konveksi->nama}. Status: Dalam Produksi.{$stockNote}"
             );
 
             AppNotification::send(
@@ -134,9 +168,31 @@ class GudangOrderController extends Controller
                 "Pesanan {$order->id_pesanan} ({$order->nama_customer}) telah disetujui Admin Gudang dan dialokasikan ke {$konveksi->nama}."
             );
 
+            // Notifikasi ke Konveksi hanya dikirim jika tahap pengerjaan sudah sampai Konveksi
+            $reachedKonveksi = $order->stages()
+                ->where(function ($sq) {
+                    $sq->where(function ($q) {
+                        $q->where('tahap', 'konveksi')->whereIn('status_tahap', ['sedang_dikerjakan', 'selesai']);
+                    })->orWhere(function ($q) {
+                        $q->where('tahap', 'sablon')->where('status_tahap', 'selesai');
+                    });
+                })
+                ->exists();
+
+            if ($reachedKonveksi) {
+                AppNotification::send(
+                    null,
+                    'admin_konveksi',
+                    $order->id,
+                    'pesanan_baru',
+                    'Pekerjaan produksi baru diterima',
+                    "Pesanan {$order->id_pesanan} ({$order->nama_customer}, {$order->jumlah} pcs) telah masuk tahap Konveksi."
+                );
+            }
+
             DB::commit();
 
-            return redirect()->back()->with('success', "Pesanan {$order->id_pesanan} berhasil disetujui dan dialokasikan ke {$konveksi->nama}!");
+            return redirect()->back()->with('success', "Pesanan {$order->id_pesanan} berhasil disetujui dan dialokasikan ke {$konveksi->nama}!{$stockNote}");
         } catch (\Throwable $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menyetujui pesanan: ' . $e->getMessage());
@@ -231,11 +287,24 @@ class GudangOrderController extends Controller
         ];
 
         // 1. Validasi internal: Estimasi Selesai tidak boleh lebih awal dari Mulai
+        //    dan tidak boleh melewati batas tanggal persetujuan / target selesai pesanan
+        $orderDeadline = $order->estimasi_gudang
+            ? $order->estimasi_gudang->format('Y-m-d')
+            : ($order->target_selesai ? $order->target_selesai->format('Y-m-d') : null);
+
         foreach ($validated['stages'] as $st) {
+            $name = $stageNames[$st['tahap']] ?? ucfirst($st['tahap']);
             if (!empty($st['mulai']) && !empty($st['estimasi_selesai'])) {
                 if ($st['estimasi_selesai'] < $st['mulai']) {
-                    $name = $stageNames[$st['tahap']] ?? ucfirst($st['tahap']);
                     return redirect()->back()->with('error', "Estimasi Selesai untuk tahap {$name} tidak boleh lebih awal dari tanggal Mulai.");
+                }
+            }
+            if ($orderDeadline) {
+                if (!empty($st['mulai']) && $st['mulai'] > $orderDeadline) {
+                    return redirect()->back()->with('error', "Tanggal mulai {$name} ({$st['mulai']}) tidak boleh melewati batas tanggal persetujuan ({$orderDeadline}).");
+                }
+                if (!empty($st['estimasi_selesai']) && $st['estimasi_selesai'] > $orderDeadline) {
+                    return redirect()->back()->with('error', "Tanggal selesai {$name} ({$st['estimasi_selesai']}) tidak boleh melewati batas tanggal persetujuan ({$orderDeadline}).");
                 }
             }
         }
@@ -267,6 +336,8 @@ class GudangOrderController extends Controller
                 }
             }
         }
+
+        $wasReachedKonveksi = Order::where('id', $order->id)->reachedKonveksi()->exists();
 
         DB::beginTransaction();
         try {
@@ -301,10 +372,10 @@ class GudangOrderController extends Controller
                 }
             }
 
-            // Update status pesanan berdasarkan tahap
+            // Update status pesanan berdasarkan tahap (jangan ubah menunggu_persetujuan menjadi dalam_produksi sebelum ACC)
             if ($qcFinished) {
                 $order->status = 'selesai';
-            } elseif ($order->status !== 'dibatalkan' && $order->status !== 'negosiasi') {
+            } elseif (!in_array($order->status, ['dibatalkan', 'negosiasi', 'menunggu_persetujuan'])) {
                 $qcStage = collect($validated['stages'])->firstWhere('tahap', 'qc_gudang');
                 if ($qcStage && $qcStage['status_tahap'] === 'sedang_dikerjakan') {
                     $order->status = 'qc_gudang';
@@ -323,11 +394,19 @@ class GudangOrderController extends Controller
                 "Jadwal dan status tahapan produksi diperbarui oleh {$user->name} (Admin Gudang)."
             );
 
-            // Notifikasi ke Admin Toko
+            // Notifikasi ke Admin Toko & Admin Konveksi
             if ($qcFinished) {
                 AppNotification::send(
                     null,
                     'admin_toko',
+                    $order->id,
+                    'hasil_qc',
+                    'Hasil QC Lulus - Pesanan Selesai',
+                    "Pesanan {$order->id_pesanan} telah lolos QC Gudang dan dinyatakan Selesai."
+                );
+                AppNotification::send(
+                    null,
+                    'admin_konveksi',
                     $order->id,
                     'hasil_qc',
                     'Hasil QC Lulus - Pesanan Selesai',
@@ -342,6 +421,33 @@ class GudangOrderController extends Controller
                     'Progres konveksi diperbarui',
                     "Jadwal dan status pengerjaan pesanan {$order->id_pesanan} telah diperbarui oleh Admin Gudang."
                 );
+                $sablonStage = collect($validated['stages'])->firstWhere('tahap', 'sablon');
+                $konveksiStage = collect($validated['stages'])->firstWhere('tahap', 'konveksi');
+                $isNowReachedKonveksi = in_array($order->status, ['qc_gudang', 'selesai'])
+                    || ($konveksiStage && in_array($konveksiStage['status_tahap'], ['sedang_dikerjakan', 'selesai']))
+                    || ($sablonStage && $sablonStage['status_tahap'] === 'selesai');
+
+                if (in_array($order->status, ['dalam_produksi', 'qc_gudang']) && $isNowReachedKonveksi) {
+                    if (!$wasReachedKonveksi) {
+                        AppNotification::send(
+                            null,
+                            'admin_konveksi',
+                            $order->id,
+                            'pesanan_baru',
+                            'Pekerjaan produksi masuk ke Konveksi',
+                            "Pesanan {$order->id_pesanan} ({$order->nama_customer}, {$order->jumlah} pcs) telah masuk tahap Konveksi dan siap dikerjakan."
+                        );
+                    } else {
+                        AppNotification::send(
+                            null,
+                            'admin_konveksi',
+                            $order->id,
+                            'progres_diperbarui',
+                            'Jadwal produksi diperbarui Gudang',
+                            "Jadwal dan status pengerjaan pesanan {$order->id_pesanan} ({$order->nama_customer}) telah diperbarui oleh Admin Gudang."
+                        );
+                    }
+                }
             }
 
             DB::commit();

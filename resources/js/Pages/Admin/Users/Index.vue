@@ -1020,11 +1020,6 @@ const getStatusLabel = (val) => {
 
                     <!-- Tab 3: Security -->
                     <template v-if="manageTab === 'security'">
-                        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 mb-3">
-                            <span class="font-bold block">Reset Password:</span>
-                            Masukkan password baru di bawah ini hanya jika Anda ingin mengatur ulang password pengguna ini.
-                        </div>
-
                         <div>
                             <label class="block text-xs font-bold text-[#443339] mb-1">
                                 Password Baru

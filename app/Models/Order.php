@@ -19,7 +19,15 @@ class Order extends Model
         'id_pesanan',
         'nama_customer',
         'kode_seri',
+        'apparel_id',
         'jumlah',
+        'qc_lulus',
+        'qc_ditolak',
+        'konveksi_jahit',
+        'konveksi_obras',
+        'konveksi_packing',
+        'kebutuhan_kain',
+        'stok_dikurangi',
         'target_selesai',
         'estimasi_gudang',
         'konveksi_id',
@@ -32,6 +40,10 @@ class Order extends Model
 
     protected $casts = [
         'jumlah' => 'integer',
+        'qc_lulus' => 'integer',
+        'qc_ditolak' => 'integer',
+        'kebutuhan_kain' => 'float',
+        'stok_dikurangi' => 'boolean',
         'target_selesai' => 'date',
         'estimasi_gudang' => 'date',
         'dibatalkan_pada' => 'datetime',
@@ -46,6 +58,9 @@ class Order extends Model
         'formatted_target',
         'formatted_estimasi_gudang',
         'active_negotiation',
+        'stock_check',
+        'is_rework',
+        'konveksi_progress',
     ];
 
     /**
@@ -75,6 +90,11 @@ class Order extends Model
         return $this->belongsTo(Konveksi::class, 'konveksi_id');
     }
 
+    public function apparel(): BelongsTo
+    {
+        return $this->belongsTo(Apparel::class, 'apparel_id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'dibuat_oleh');
@@ -98,6 +118,53 @@ class Order extends Model
     public function notifications(): HasMany
     {
         return $this->hasMany(AppNotification::class, 'order_id');
+    }
+
+    /**
+     * Filter pesanan yang progres pengerjaannya di Gudang sudah sampai tahap Konveksi
+     * (tahap sablon selesai, tahap konveksi sedang dikerjakan/selesai, atau sudah di QC/Selesai).
+     */
+    public function scopeReachedKonveksi($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereIn('status', ['qc_gudang', 'selesai'])
+              ->orWhereHas('stages', function ($sq) {
+                  $sq->where('tahap', 'konveksi')
+                     ->whereIn('status_tahap', ['sedang_dikerjakan', 'selesai']);
+              })
+              ->orWhereHas('stages', function ($sq) {
+                  $sq->where('tahap', 'sablon')
+                     ->where('status_tahap', 'selesai');
+              });
+        });
+    }
+
+    /**
+     * Urutan prioritas daftar pesanan:
+     * 1. Pesanan baru (menunggu_persetujuan, negosiasi)
+     * 2. Rework (qc_ditolak > 0 dan belum selesai/dibatalkan)
+     * 3. Progres produksi (dalam_produksi, qc_gudang) sesuai tanggal target terdekat
+     * 4. Selesai
+     * 5. Cancel (dibatalkan)
+     */
+    public function scopeOrderByPriority($query)
+    {
+        return $query
+            ->orderByRaw("CASE
+                WHEN status IN ('menunggu_persetujuan', 'negosiasi') THEN 1
+                WHEN qc_ditolak > 0 AND status NOT IN ('selesai', 'dibatalkan') THEN 2
+                WHEN status IN ('dalam_produksi', 'qc_gudang') THEN 3
+                WHEN status = 'selesai' THEN 4
+                WHEN status = 'dibatalkan' THEN 5
+                ELSE 6
+            END ASC")
+            ->orderByRaw("CASE
+                WHEN status IN ('dalam_produksi', 'qc_gudang') AND (qc_ditolak IS NULL OR qc_ditolak = 0)
+                THEN COALESCE(estimasi_gudang, target_selesai, '9999-12-31')
+                ELSE '9999-12-31'
+            END ASC")
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
     /**
@@ -196,10 +263,39 @@ class Order extends Model
         );
     }
 
+    protected function isRework(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => (int) ($this->qc_ditolak ?? 0) > 0 && !in_array($this->status, ['selesai', 'dibatalkan'])
+        );
+    }
+
+    protected function konveksiProgress(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                $done = 0;
+                if (($this->konveksi_jahit ?? 'belum_dimulai') === 'selesai') $done++;
+                if (($this->konveksi_obras ?? 'belum_dimulai') === 'selesai') $done++;
+                if (($this->konveksi_packing ?? 'belum_dimulai') === 'selesai') $done++;
+
+                return match ($done) {
+                    1 => 33,
+                    2 => 67,
+                    3 => 100,
+                    default => 0,
+                };
+            }
+        );
+    }
+
     protected function pillLabel(): Attribute
     {
         return Attribute::make(
             get: function () {
+                if ((int) ($this->qc_ditolak ?? 0) > 0 && !in_array($this->status, ['selesai', 'dibatalkan'])) {
+                    return "Rework ({$this->qc_ditolak} pcs)";
+                }
                 return match ($this->status) {
                     'negosiasi' => 'Negosiasi',
                     'qc_gudang' => 'QC Gudang',
@@ -217,12 +313,15 @@ class Order extends Model
     {
         return Attribute::make(
             get: function () {
+                if ((int) ($this->qc_ditolak ?? 0) > 0 && !in_array($this->status, ['selesai', 'dibatalkan'])) {
+                    return 'bg-amber-100 text-amber-800';
+                }
                 return match ($this->status) {
                     'negosiasi' => 'bg-amber-50 text-amber-700',
                     'qc_gudang' => 'bg-purple-50 text-purple-700',
                     'menunggu_persetujuan' => 'bg-amber-50 text-amber-700',
                     'selesai' => 'bg-emerald-50 text-emerald-700',
-                    'dibatalkan' => 'bg-rose-50 text-rose-700',
+                    'dibatalkan' => 'bg-rose-100 text-rose-700',
                     'dalam_produksi' => 'bg-blue-50 text-blue-700',
                     default => 'bg-blue-50 text-blue-700',
                 };
@@ -256,6 +355,44 @@ class Order extends Model
                     return $this->negotiations->firstWhere('status', 'menunggu');
                 }
                 return $this->negotiations()->where('status', 'menunggu')->latest()->first();
+            }
+        );
+    }
+
+    protected function stockCheck(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                try {
+                    $apparel = $this->relationLoaded('apparel') && $this->apparel
+                        ? $this->apparel
+                        : ($this->apparel_id
+                            ? Apparel::with('material')->find($this->apparel_id)
+                            : Apparel::with('material')->where('kode', $this->kode_seri)->first());
+
+                    if (!$apparel || !$apparel->material) {
+                        return null;
+                    }
+
+                    $material = $apparel->material;
+                    $needed = round((float) $this->jumlah * (float) $apparel->kebutuhan_per_pcs, 2);
+                    $available = (float) $material->stok;
+
+                    return [
+                        'apparel_kode' => $apparel->kode,
+                        'apparel_nama' => $apparel->nama,
+                        'material_id' => $material->id,
+                        'material_nama' => $material->nama,
+                        'satuan' => $material->satuan,
+                        'kebutuhan_per_pcs' => (float) $apparel->kebutuhan_per_pcs,
+                        'kebutuhan_total' => $needed,
+                        'stok_tersedia' => $available,
+                        'stok_dikurangi' => (bool) $this->stok_dikurangi,
+                        'is_sufficient' => (bool) $this->stok_dikurangi || $available >= $needed,
+                    ];
+                } catch (\Throwable $e) {
+                    return null;
+                }
             }
         );
     }
