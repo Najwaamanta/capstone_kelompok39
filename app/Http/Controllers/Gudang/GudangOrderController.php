@@ -211,10 +211,12 @@ class GudangOrderController extends Controller
         }
 
         $validated = $request->validate([
-            'estimasi_usulan' => ['required', 'date'],
+            'estimasi_usulan' => ['required', 'date', 'after_or_equal:today'],
             'catatan' => ['required', 'string', 'max:1000'],
         ], [
             'estimasi_usulan.required' => 'Estimasi penyelesaian usulan wajib diisi.',
+            'estimasi_usulan.date' => 'Format tanggal usulan tidak valid.',
+            'estimasi_usulan.after_or_equal' => 'Tanggal usulan tidak boleh berupa tanggal lampau.',
             'catatan.required' => 'Catatan alasan negosiasi tanggal wajib diisi.',
         ]);
 
@@ -286,14 +288,27 @@ class GudangOrderController extends Controller
             'qc_gudang' => 'QC Gudang',
         ];
 
-        // 1. Validasi internal: Estimasi Selesai tidak boleh lebih awal dari Mulai
+        // 1. Validasi internal: Estimasi Selesai tidak boleh lebih awal dari Mulai,
+        //    tidak boleh berupa tanggal lampau (jika baru diisi/diubah),
         //    dan tidak boleh melewati batas tanggal persetujuan / target selesai pesanan
+        $today = Carbon::today()->format('Y-m-d');
+        $existingStages = $order->stages()->get()->keyBy('tahap');
         $orderDeadline = $order->estimasi_gudang
             ? $order->estimasi_gudang->format('Y-m-d')
             : ($order->target_selesai ? $order->target_selesai->format('Y-m-d') : null);
 
         foreach ($validated['stages'] as $st) {
             $name = $stageNames[$st['tahap']] ?? ucfirst($st['tahap']);
+            $existing = $existingStages->get($st['tahap']);
+            $oldMulai = $existing?->mulai ? Carbon::parse($existing->mulai)->format('Y-m-d') : null;
+            $oldSelesai = $existing?->estimasi_selesai ? Carbon::parse($existing->estimasi_selesai)->format('Y-m-d') : null;
+
+            if (!empty($st['mulai']) && $st['mulai'] !== $oldMulai && $st['mulai'] < $today) {
+                return redirect()->back()->with('error', "Tanggal mulai {$name} tidak boleh berupa tanggal lampau.");
+            }
+            if (!empty($st['estimasi_selesai']) && $st['estimasi_selesai'] !== $oldSelesai && $st['estimasi_selesai'] < $today) {
+                return redirect()->back()->with('error', "Estimasi selesai {$name} tidak boleh berupa tanggal lampau.");
+            }
             if (!empty($st['mulai']) && !empty($st['estimasi_selesai'])) {
                 if ($st['estimasi_selesai'] < $st['mulai']) {
                     return redirect()->back()->with('error', "Estimasi Selesai untuk tahap {$name} tidak boleh lebih awal dari tanggal Mulai.");

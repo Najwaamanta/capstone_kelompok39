@@ -40,12 +40,41 @@ const approveForm = useForm({
     konveksi_id: '',
 });
 
+// Helper tanggal lokal YYYY-MM-DD
+const getLocalToday = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const toDateInputValue = (val) => {
+    if (!val) return '';
+    return String(val).slice(0, 10);
+};
+
+const todayDate = ref(getLocalToday());
+
 // Modal Pop-up Negosiasi Tanggal oleh Admin Gudang
 const showNegotiateModal = ref(false);
 const negotiateForm = useForm({
     estimasi_usulan: '',
     catatan: '',
 });
+
+const isNegotiateDatePast = computed(() => {
+    return Boolean(negotiateForm.estimasi_usulan) && negotiateForm.estimasi_usulan < todayDate.value;
+});
+
+watch(
+    () => negotiateForm.estimasi_usulan,
+    (val) => {
+        if (val && val >= todayDate.value && negotiateForm.errors.estimasi_usulan) {
+            negotiateForm.clearErrors('estimasi_usulan');
+        }
+    }
+);
 
 // Banner Negosiasi Aktif dari Admin Toko
 const showNegotiationBanner = ref(false);
@@ -55,6 +84,21 @@ const respondGudangForm = useForm({
     estimasi_usulan: '',
     catatan: '',
 });
+
+const isRespondDatePast = computed(() => {
+    return respondMode.value === 'usul_balik' &&
+        Boolean(respondGudangForm.estimasi_usulan) &&
+        respondGudangForm.estimasi_usulan < todayDate.value;
+});
+
+watch(
+    () => respondGudangForm.estimasi_usulan,
+    (val) => {
+        if (val && val >= todayDate.value && respondGudangForm.errors.estimasi_usulan) {
+            respondGudangForm.clearErrors('estimasi_usulan');
+        }
+    }
+);
 
 // Negosiasi menunggu dari Admin Toko
 const activeTokoNegotiation = computed(() => {
@@ -201,18 +245,54 @@ const handleApprove = () => {
 
 // Buka Modal Negosiasi
 const openNegotiateModal = () => {
-    negotiateForm.estimasi_usulan = props.order?.estimasi_gudang || props.order?.target_selesai || '';
+    todayDate.value = getLocalToday();
+    negotiateForm.estimasi_usulan = toDateInputValue(props.order?.estimasi_gudang || props.order?.target_selesai);
     negotiateForm.catatan = '';
+    negotiateForm.clearErrors();
     showNegotiateModal.value = true;
 };
 
 // Submit Negosiasi Tanggal
 const handleNegotiateSubmit = () => {
     if (!props.order) return;
+    todayDate.value = getLocalToday();
+    if (!negotiateForm.estimasi_usulan) {
+        negotiateForm.setError('estimasi_usulan', 'Tanggal usulan wajib diisi.');
+        return;
+    }
+    if (negotiateForm.estimasi_usulan < todayDate.value) {
+        negotiateForm.setError('estimasi_usulan', 'Tanggal usulan tidak boleh berupa tanggal lampau.');
+        return;
+    }
+    negotiateForm.clearErrors('estimasi_usulan');
     negotiateForm.post(`/gudang/orders/${props.order.id}/negotiate`, {
         preserveScroll: true,
         onSuccess: () => {
             showNegotiateModal.value = false;
+            emit('close');
+        },
+    });
+};
+
+// Submit Usul Balik Gudang
+const handleRespondUsulBalik = () => {
+    if (!props.order || !activeTokoNegotiation.value) return;
+    todayDate.value = getLocalToday();
+    if (!respondGudangForm.estimasi_usulan) {
+        respondGudangForm.setError('estimasi_usulan', 'Tanggal usulan balik wajib diisi.');
+        return;
+    }
+    if (respondGudangForm.estimasi_usulan < todayDate.value) {
+        respondGudangForm.setError('estimasi_usulan', 'Tanggal usulan tidak boleh berupa tanggal lampau.');
+        return;
+    }
+    respondGudangForm.clearErrors('estimasi_usulan');
+    respondGudangForm.action = 'usul_balik';
+    respondGudangForm.post(`/gudang/orders/${props.order.id}/negotiations/${activeTokoNegotiation.value.id}/respond`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            respondMode.value = null;
+            showNegotiationBanner.value = false;
             emit('close');
         },
     });
@@ -385,9 +465,10 @@ const canApproveOrder = computed(() => {
 });
 
 const getMinStartDate = (index) => {
-    if (index === 0) return '';
-    const prev = scheduleForm.stages[index - 1];
-    return prev?.estimasi_selesai || '';
+    const today = todayDate.value;
+    if (index === 0) return today;
+    const prevEnd = scheduleForm.stages[index - 1]?.estimasi_selesai || '';
+    return prevEnd && prevEnd > today ? prevEnd : today;
 };
 
 // Submit Simpan Jadwal Produksi (langsung aktifkan tombol Setujui pesanan setelah tersimpan)
@@ -610,9 +691,14 @@ const getStatusBadge = (status) => {
                             <input
                                 v-model="respondGudangForm.estimasi_usulan"
                                 type="date"
+                                :min="todayDate"
                                 required
-                                class="w-full px-3 py-2 text-xs rounded-xl border border-amber-200 bg-white text-slate-800 outline-hidden focus:ring-2 focus:ring-amber-300 focus:border-amber-400"
+                                class="w-full px-3 py-2 text-xs rounded-xl border bg-white text-slate-800 outline-hidden focus:ring-2"
+                                :class="(isRespondDatePast || respondGudangForm.errors.estimasi_usulan) ? 'border-rose-400 focus:ring-rose-200 focus:border-rose-500' : 'border-amber-200 focus:ring-amber-300 focus:border-amber-400'"
                             />
+                            <p v-if="isRespondDatePast || respondGudangForm.errors.estimasi_usulan" class="text-[11px] font-medium text-rose-600 mt-1">
+                                {{ respondGudangForm.errors.estimasi_usulan || 'Tanggal usulan tidak boleh berupa tanggal lampau.' }}
+                            </p>
                         </div>
                         <div>
                             <label class="block text-[10px] font-bold text-amber-800 uppercase tracking-wider mb-1">
@@ -625,26 +711,23 @@ const getStatusBadge = (status) => {
                                 placeholder="Jelaskan alasan usulan balik..."
                                 class="w-full px-3 py-2 text-xs rounded-xl border border-amber-200 bg-white text-slate-800 outline-hidden focus:ring-2 focus:ring-amber-300 focus:border-amber-400"
                             ></textarea>
+                            <p v-if="respondGudangForm.errors.catatan" class="text-[11px] font-medium text-rose-600 mt-1">
+                                {{ respondGudangForm.errors.catatan }}
+                            </p>
                         </div>
                         <div class="flex gap-2 pt-1">
                             <button
                                 type="button"
-                                @click="respondMode = null"
+                                @click="respondMode = null; respondGudangForm.clearErrors()"
                                 class="px-3 py-1.5 text-xs text-amber-700 bg-white border border-amber-200 rounded-lg cursor-pointer hover:bg-amber-50 transition"
                             >
                                 Batal
                             </button>
                             <button
                                 type="button"
-                                :disabled="respondGudangForm.processing"
-                                @click="() => {
-                                    respondGudangForm.action = 'usul_balik';
-                                    respondGudangForm.post(`/gudang/orders/${order.id}/negotiations/${activeTokoNegotiation.id}/respond`, {
-                                        preserveScroll: true,
-                                        onSuccess: () => { respondMode = null; showNegotiationBanner = false; emit('close'); }
-                                    });
-                                }"
-                                class="px-4 py-1.5 text-xs font-bold text-white bg-amber-700 hover:bg-amber-800 rounded-lg cursor-pointer disabled:opacity-50 transition"
+                                :disabled="respondGudangForm.processing || isRespondDatePast"
+                                @click="handleRespondUsulBalik"
+                                class="px-4 py-1.5 text-xs font-bold text-white bg-amber-700 hover:bg-amber-800 rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition"
                             >
                                 {{ respondGudangForm.processing ? 'Mengirim...' : 'Kirim Usulan Balik' }}
                             </button>
@@ -997,9 +1080,14 @@ const getStatusBadge = (status) => {
                         <input
                             v-model="negotiateForm.estimasi_usulan"
                             type="date"
+                            :min="todayDate"
                             required
-                            class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-slate-800 outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228]"
+                            class="w-full px-3 py-2 text-xs rounded-xl border bg-white text-slate-800 outline-hidden focus:ring-2"
+                            :class="(isNegotiateDatePast || negotiateForm.errors.estimasi_usulan) ? 'border-rose-400 focus:ring-rose-200 focus:border-rose-500' : 'border-slate-200 focus:ring-[#7A1228]/20 focus:border-[#7A1228]'"
                         />
+                        <p v-if="isNegotiateDatePast || negotiateForm.errors.estimasi_usulan" class="text-[11px] font-medium text-rose-600 mt-1">
+                            {{ negotiateForm.errors.estimasi_usulan || 'Tanggal usulan tidak boleh berupa tanggal lampau.' }}
+                        </p>
                     </div>
 
                     <div>
@@ -1013,6 +1101,9 @@ const getStatusBadge = (status) => {
                             placeholder="Jelaskan alasan penyesuaian tanggal (kapasitas konveksi, kendala bahan, dll)..."
                             class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-slate-800 outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228]"
                         ></textarea>
+                        <p v-if="negotiateForm.errors.catatan" class="text-[11px] font-medium text-rose-600 mt-1">
+                            {{ negotiateForm.errors.catatan }}
+                        </p>
                     </div>
 
                     <div class="flex justify-end gap-2 pt-2">
@@ -1025,8 +1116,8 @@ const getStatusBadge = (status) => {
                         </button>
                         <button
                             type="submit"
-                            :disabled="negotiateForm.processing"
-                            class="px-5 py-2 text-xs font-bold text-white bg-[#7A1228] hover:bg-[#600e1f] rounded-xl transition shadow-xs disabled:opacity-50 cursor-pointer"
+                            :disabled="negotiateForm.processing || isNegotiateDatePast"
+                            class="px-5 py-2 text-xs font-bold text-white bg-[#7A1228] hover:bg-[#600e1f] rounded-xl transition shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                             {{ negotiateForm.processing ? 'Mengirim...' : 'Kirim Usulan Negosiasi' }}
                         </button>

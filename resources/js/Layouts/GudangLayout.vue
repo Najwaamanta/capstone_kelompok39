@@ -33,6 +33,7 @@ const props = defineProps({
 const page = usePage();
 const authUser = computed(() => page.props.auth?.user);
 const unreadCount = computed(() => page.props.unreadNotificationsCount ?? 0);
+const showUserDropdown = ref(false);
 
 // Toast Notification System
 const activeToast = ref(null);
@@ -196,7 +197,7 @@ const handleLogout = () => {
 
                 <!-- User Profile Summary in Sidebar -->
                 <div class="px-4 mb-4">
-                    <div class="flex items-center justify-between p-2 rounded-2xl bg-slate-50/60 border border-slate-100 hover:bg-slate-100/70 transition">
+                    <div class="relative flex items-center justify-between p-2 rounded-2xl bg-slate-50/60 border border-slate-100 hover:bg-slate-100/70 transition">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <div class="w-8 h-8 rounded-full bg-[#FCE7EB] text-[#7A1228] font-bold text-xs flex items-center justify-center shrink-0">
                                 {{ authUser?.initials || 'RP' }}
@@ -210,9 +211,42 @@ const handleLogout = () => {
                                 </p>
                             </div>
                         </div>
-                        <span class="text-slate-400 p-1">
-                            <MoreHorizontal class="w-4 h-4" />
-                        </span>
+
+                        <!-- Dropdown toggle button -->
+                        <div class="relative">
+                            <button
+                                type="button"
+                                @click="showUserDropdown = !showUserDropdown"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-[#7A1228] hover:bg-white/80 transition-colors cursor-pointer"
+                                title="Menu Pengguna"
+                            >
+                                <MoreHorizontal class="w-4 h-4" />
+                            </button>
+
+                            <!-- Mini popup dropdown -->
+                            <div
+                                v-if="showUserDropdown"
+                                class="absolute right-0 top-8 w-44 bg-white rounded-xl shadow-lg border border-[#F0E6E8] py-1 z-50 animate-in fade-in"
+                                @click="showUserDropdown = false"
+                            >
+                                <Link
+                                    href="/gudang/profile"
+                                    class="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#5A4B50] hover:bg-[#FDF1F3] hover:text-[#7A1228]"
+                                >
+                                    <User class="w-4 h-4" />
+                                    <span>Lihat Profil</span>
+                                </Link>
+                                <div class="border-t border-[#F0E6E8] my-1"></div>
+                                <button
+                                    type="button"
+                                    @click="showLogoutModal = true"
+                                    class="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 text-left cursor-pointer"
+                                >
+                                    <LogOut class="w-4 h-4" />
+                                    <span>Keluar</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

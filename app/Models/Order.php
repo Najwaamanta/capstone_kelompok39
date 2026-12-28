@@ -122,12 +122,17 @@ class Order extends Model
 
     /**
      * Filter pesanan yang progres pengerjaannya di Gudang sudah sampai tahap Konveksi
-     * (tahap sablon selesai, tahap konveksi sedang dikerjakan/selesai, atau sudah di QC/Selesai).
+     * (tahap sablon selesai, tahap konveksi sedang dikerjakan/selesai, sudah di QC/Selesai,
+     * atau sedang berstatus Rework).
      */
     public function scopeReachedKonveksi($query)
     {
         return $query->where(function ($q) {
             $q->whereIn('status', ['qc_gudang', 'selesai'])
+              ->orWhere(function ($rq) {
+                  $rq->where('qc_ditolak', '>', 0)
+                     ->whereNotIn('status', ['selesai', 'dibatalkan']);
+              })
               ->orWhereHas('stages', function ($sq) {
                   $sq->where('tahap', 'konveksi')
                      ->whereIn('status_tahap', ['sedang_dikerjakan', 'selesai']);
