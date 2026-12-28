@@ -1,1 +1,0 @@
-import{c as a}from"./createLucideIcon-DTdTOPgR.js";const n=a("arrow-left",[["path",{d:"m12 19-7-7 7-7",key:"1l729n"}],["path",{d:"M19 12H5",key:"x3x0zl"}]]),p=(t,r)=>{const o=t.__vccOpts||t;for(const[e,c]of r)o[e]=c;return o};export{n as A,p as _};
