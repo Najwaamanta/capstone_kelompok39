@@ -39,13 +39,19 @@ const openQCModal = (order) => {
     qcForm.jumlah_lulus = order.qc_lulus ?? 0;
     qcForm.jumlah_ditolak = order.qc_ditolak ?? 0;
     qcForm.catatan = '';
+    qcForm.clearErrors();
     showModal.value = true;
 };
 
 const closeModal = () => {
     showModal.value = false;
     selectedOrder.value = null;
+    qcForm.clearErrors();
 };
+
+const hasNegativeInput = computed(() => {
+    return Number(qcForm.jumlah_lulus) < 0 || Number(qcForm.jumlah_ditolak) < 0;
+});
 
 const totalTercatat = computed(() => {
     return (Number(qcForm.jumlah_lulus) || 0) + (Number(qcForm.jumlah_ditolak) || 0);
@@ -56,28 +62,54 @@ const isOverLimit = computed(() => {
     return totalTercatat.value > Number(selectedOrder.value.jumlah || 0);
 });
 
+const qcValidationError = computed(() => {
+    if (!selectedOrder.value) return '';
+    if (hasNegativeInput.value) {
+        return 'Jumlah lulus dan jumlah ditolak tidak boleh bernilai negatif.';
+    }
+    if (isOverLimit.value) {
+        return `Total jumlah lulus dan ditolak tidak boleh melebihi jumlah pesanan (${selectedOrder.value.jumlah} pcs).`;
+    }
+    return qcForm.errors.jumlah_lulus || qcForm.errors.jumlah_ditolak || '';
+});
+
 // Semua pcs lulus tanpa ada yang ditolak -> tombol berubah menjadi "Tandai lulus"
 const isFullyPassed = computed(() => {
-    if (!selectedOrder.value) return false;
+    if (!selectedOrder.value || hasNegativeInput.value) return false;
     return Number(qcForm.jumlah_ditolak || 0) === 0 &&
         Number(qcForm.jumlah_lulus || 0) === Number(selectedOrder.value.jumlah || 0) &&
         Number(selectedOrder.value.jumlah || 0) > 0;
 });
 
-// Bisa klik "Simpan" (progres sebagian) jika tidak ada yang ditolak & tidak melebihi jumlah
+// Bisa klik "Simpan" (progres sebagian) jika tidak ada yang ditolak, tidak negatif & tidak melebihi jumlah
 const canSavePartial = computed(() => {
-    if (!selectedOrder.value) return false;
+    if (!selectedOrder.value || hasNegativeInput.value) return false;
     return Number(qcForm.jumlah_ditolak || 0) === 0 && !isOverLimit.value;
 });
 
-// Bisa klik "Perlu rework" jika ada jumlah ditolak > 0 & tidak melebihi jumlah
+// Bisa klik "Perlu rework" jika ada jumlah ditolak > 0, tidak negatif & tidak melebihi jumlah
 const canRework = computed(() => {
+    if (hasNegativeInput.value) return false;
     return Number(qcForm.jumlah_ditolak || 0) > 0 && !isOverLimit.value;
 });
 
 const submitQC = (actionType) => {
     if (!selectedOrder.value) return;
 
+    if (hasNegativeInput.value) {
+        qcForm.setError('jumlah_lulus', 'Jumlah lulus dan jumlah ditolak tidak boleh bernilai negatif.');
+        return;
+    }
+
+    if (isOverLimit.value) {
+        qcForm.setError(
+            'jumlah_lulus',
+            `Total jumlah lulus dan ditolak tidak boleh melebihi jumlah pesanan (${selectedOrder.value.jumlah} pcs).`
+        );
+        return;
+    }
+
+    qcForm.clearErrors();
     qcForm.action = actionType;
 
     // Jika order ada di database nyata
@@ -261,7 +293,8 @@ const submitQC = (actionType) => {
                                 min="0"
                                 required
                                 placeholder="0"
-                                class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
+                                class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border rounded-xl focus:ring-1 outline-none transition"
+                                :class="(isOverLimit || Number(qcForm.jumlah_lulus) < 0 || qcForm.errors.jumlah_lulus) ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200 focus:border-[#7A1228] focus:ring-[#7A1228]'"
                             />
                         </div>
 
@@ -275,7 +308,8 @@ const submitQC = (actionType) => {
                                 min="0"
                                 required
                                 placeholder="0"
-                                class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border border-slate-200 rounded-xl focus:border-[#7A1228] focus:ring-1 focus:ring-[#7A1228] outline-none transition"
+                                class="w-full px-3.5 py-2.5 text-xs text-slate-800 bg-white border rounded-xl focus:ring-1 outline-none transition"
+                                :class="(isOverLimit || Number(qcForm.jumlah_ditolak) < 0 || qcForm.errors.jumlah_ditolak) ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200' : 'border-slate-200 focus:border-[#7A1228] focus:ring-[#7A1228]'"
                             />
                         </div>
                     </div>
@@ -299,13 +333,22 @@ const submitQC = (actionType) => {
                         <span class="text-slate-400">Total tercatat</span>
                         <span
                             :class="[
-                                totalTercatat > selectedOrder.jumlah
+                                totalTercatat > selectedOrder.jumlah || hasNegativeInput
                                     ? 'text-rose-600 font-bold'
                                     : 'text-slate-600 font-semibold'
                             ]"
                         >
                             {{ totalTercatat }} / {{ selectedOrder.jumlah }} pcs
                         </span>
+                    </div>
+
+                    <!-- Pesan Error Validasi QC -->
+                    <div
+                        v-if="qcValidationError"
+                        class="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium"
+                    >
+                        <AlertCircle class="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                        <span>{{ qcValidationError }}</span>
                     </div>
 
                     <!-- Footer Actions: Perlu Rework & Simpan / Tandai Lulus -->

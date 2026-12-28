@@ -5,13 +5,12 @@ import AdminLayout from '@/Layouts/AdminLayout.vue';
 import {
     Bell, CheckCircle2, Shield, XCircle, AlertTriangle, X,
     Activity, UserPlus, LogIn, LogOut, UserCog, Trash2,
-    ToggleRight, ChevronLeft, ChevronRight, Inbox, Store, Warehouse, Scissors, Info, KeyRound,
+    ToggleRight, ChevronLeft, ChevronRight, Inbox, Store, Warehouse, Scissors, Info,
 } from 'lucide-vue-next';
 
 const props = defineProps({
     pendingUsers:           { type: Object, required: true },
     activityLogs:           { type: Array,  required: true },
-    passwordResetRequests:  { type: Array,  default: () => [] },
     counts:                 { type: Object, required: true },
 });
 
@@ -59,16 +58,14 @@ const switchTab = (tab) => {
 // Badge yang ditampilkan: 0 jika sudah dilihat
 const badgeAll          = computed(() => (allSeen.value      ? 0 : props.counts.total));
 const badgeActivity     = computed(() => (activitySeen.value ? 0 : props.counts.activity));
-// Badge registrasi & reset selalu dari server (hanya turun jika admin bertindak)
+// Badge registrasi selalu dari server (hanya turun jika admin bertindak)
 const badgePending      = computed(() => props.counts.pending);
-const badgePasswordReset = computed(() => props.counts.passwordReset || 0);
 
 // ── Merge all items for "Semua" tab ─────────────────────────────────────────
 const allItems = computed(() => {
-    const regs  = (props.pendingUsers.data || []).map(u => ({ ...u, _type: 'registration' }));
-    const acts  = (props.activityLogs || []).map(l => ({ ...l, _type: 'activity' }));
-    const resets = (props.passwordResetRequests || []).map(r => ({ ...r, _type: 'password_reset' }));
-    return [...regs, ...acts, ...resets].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const regs = (props.pendingUsers.data || []).map(u => ({ ...u, _type: 'registration' }));
+    const acts = (props.activityLogs || []).map(l => ({ ...l, _type: 'activity' }));
+    return [...regs, ...acts].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 });
 
 // ── Modal: Aksi registrasi ────────────────────────────────────────────────────
@@ -95,58 +92,6 @@ const handleConfirmAction = () => {
             onFinish: () => { isProcessing.value = false; selectedActionUser.value = null; actionType.value = ''; },
         });
     }
-};
-
-// ── Modal: Reset Password Request ──────────────────────────────────────────
-const selectedResetRequest  = ref(null);
-const resetModalType        = ref(''); // 'resolve' | 'cancel'
-const resetNewPassword      = ref('');
-const resetConfirmPassword  = ref('');
-const resetPasswordError    = ref('');
-const resetProcessing       = ref(false);
-
-const openResetModal = (req, type) => {
-    selectedResetRequest.value = req;
-    resetModalType.value       = type;
-    resetNewPassword.value     = '';
-    resetConfirmPassword.value = '';
-    resetPasswordError.value   = '';
-};
-
-const closeResetModal = () => {
-    if (resetProcessing.value) return;
-    selectedResetRequest.value = null;
-    resetModalType.value       = '';
-};
-
-const handleResolve = () => {
-    resetPasswordError.value = '';
-    if (!resetNewPassword.value || resetNewPassword.value.length < 8) {
-        resetPasswordError.value = 'Password minimal 8 karakter.';
-        return;
-    }
-    if (resetNewPassword.value !== resetConfirmPassword.value) {
-        resetPasswordError.value = 'Konfirmasi password tidak cocok.';
-        return;
-    }
-    resetProcessing.value = true;
-    router.post(`/admin/password-reset-requests/${selectedResetRequest.value.id}/resolve`, {
-        new_password:              resetNewPassword.value,
-        new_password_confirmation: resetConfirmPassword.value,
-    }, {
-        preserveScroll: true,
-        onSuccess: () => { resetProcessing.value = false; closeResetModal(); },
-        onError:   () => { resetProcessing.value = false; },
-    });
-};
-
-const handleCancelReset = () => {
-    resetProcessing.value = true;
-    router.post(`/admin/password-reset-requests/${selectedResetRequest.value.id}/cancel`, {}, {
-        preserveScroll: true,
-        onSuccess: () => { resetProcessing.value = false; closeResetModal(); },
-        onError:   () => { resetProcessing.value = false; },
-    });
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -192,9 +137,9 @@ const actionMeta = (action) => ({
                     <p class="text-sm text-[#736368] mt-1">Pantau aktivitas pengguna dan permohonan registrasi akun baru.</p>
                 </div>
                 <!-- Badge total hanya muncul jika ada yang belum dilihat -->
-                <div v-if="(badgeAll + badgePending + badgePasswordReset) > 0" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FDF2F4] border border-[#F6D0D8] text-sm font-bold text-[#7A1228] self-start sm:self-auto">
+                <div v-if="(badgeAll + badgePending) > 0" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FDF2F4] border border-[#F6D0D8] text-sm font-bold text-[#7A1228] self-start sm:self-auto">
                     <Bell class="w-4 h-4" />
-                    {{ badgeAll + badgePending + badgePasswordReset }} belum dibaca
+                    {{ badgeAll + badgePending }} belum dibaca
                 </div>
             </div>
 
@@ -217,12 +162,6 @@ const actionMeta = (action) => ({
                     <UserPlus class="w-4 h-4" />
                     <span class="hidden sm:inline">Permohonan Registrasi</span>
                     <span v-if="badgePending > 0" :class="['text-[11px] font-bold px-1.5 py-0.5 rounded-full', activeTab === 'registrations' ? 'bg-[#7A1228] text-white' : 'bg-amber-500 text-white']">{{ badgePending }}</span>
-                </button>
-                <!-- Reset Password (badge selalu dari server) -->
-                <button @click="switchTab('password_reset')" :class="['flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 cursor-pointer', activeTab === 'password_reset' ? 'bg-white text-[#7A1228] shadow-sm border border-[#F0E6E8]' : 'text-[#8C7A81] hover:text-[#2A0711]']">
-                    <KeyRound class="w-4 h-4" />
-                    <span class="hidden sm:inline">Reset Password</span>
-                    <span v-if="badgePasswordReset > 0" :class="['text-[11px] font-bold px-1.5 py-0.5 rounded-full', activeTab === 'password_reset' ? 'bg-[#7A1228] text-white' : 'bg-violet-500 text-white']">{{ badgePasswordReset }}</span>
                 </button>
             </div>
 
@@ -370,44 +309,6 @@ const actionMeta = (action) => ({
                 </div>
             </div>
 
-            <!-- ════ TAB: RESET PASSWORD ════ -->
-            <div v-if="activeTab === 'password_reset'" class="space-y-3">
-                <div v-if="passwordResetRequests.length === 0" class="bg-white rounded-2xl p-14 text-center border border-[#F0E6E8]">
-                    <div class="w-14 h-14 rounded-full bg-violet-50 flex items-center justify-center mx-auto mb-4"><KeyRound class="w-7 h-7 text-violet-400" /></div>
-                    <h3 class="text-base font-bold text-[#2A0711]">Tidak Ada Permintaan</h3>
-                    <p class="text-xs text-gray-500 mt-1">Tidak ada permintaan reset password yang menunggu diproses.</p>
-                </div>
-
-                <div v-for="req in passwordResetRequests" :key="req.id" class="bg-white rounded-2xl border border-violet-100 shadow-xs hover:shadow-md hover:border-violet-200 transition-all duration-200 overflow-hidden">
-                    <div class="flex">
-                        <div class="w-1.5 bg-gradient-to-b from-violet-400 to-violet-700 flex-shrink-0"></div>
-                        <div class="flex-1 p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                            <div class="flex items-center gap-4 flex-1 min-w-0">
-                                <div class="w-12 h-12 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center text-base font-bold flex-shrink-0 shadow-sm">
-                                    {{ req.user?.name?.charAt(0)?.toUpperCase() || '?' }}
-                                </div>
-                                <div class="min-w-0">
-                                    <div class="flex items-center gap-2 flex-wrap mb-0.5">
-                                        <h3 class="text-sm font-bold text-[#2A0711]">{{ req.user?.name }}</h3>
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-700 border border-violet-200">Reset Password</span>
-                                    </div>
-                                    <p class="text-xs text-[#5A454C]">{{ req.user?.email }}</p>
-                                    <p class="text-[11px] text-[#8C7A81] mt-0.5">Diminta {{ req.time_ago }} · {{ req.formatted_created_at }}</p>
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-2 self-end sm:self-center flex-shrink-0">
-                                <button @click="openResetModal(req, 'resolve')" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm transition-all cursor-pointer">
-                                    <KeyRound class="w-4 h-4" /><span>Set Password</span>
-                                </button>
-                                <button @click="openResetModal(req, 'cancel')" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 hover:border-rose-300 text-xs font-bold transition-all cursor-pointer">
-                                    <XCircle class="w-4 h-4" /><span>Batalkan</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
         </div>
 
         <!-- ── Modal Konfirmasi ──────────────────────────── -->
@@ -476,101 +377,4 @@ const actionMeta = (action) => ({
             </Transition>
         </Teleport>
     </AdminLayout>
-
-    <!-- ── Modal Reset Password (Admin Set New Password) ─────────────────────── -->
-    <Teleport to="body">
-        <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" enter-to-class="opacity-100" leave-active-class="transition duration-150 ease-in" leave-from-class="opacity-100" leave-to-class="opacity-0">
-        <div v-if="selectedResetRequest" class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm" @click.self="closeResetModal">
-            <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0 translate-y-4 sm:scale-95" enter-to-class="opacity-100 translate-y-0 sm:scale-100" leave-active-class="transition duration-150 ease-in" leave-from-class="opacity-100" leave-to-class="opacity-0 translate-y-4">
-            <div v-if="selectedResetRequest" class="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden">
-
-                <!-- Header gradient -->
-                <div :class="['relative px-6 pt-6 pb-8 overflow-hidden', resetModalType === 'resolve' ? 'bg-gradient-to-br from-violet-500 to-violet-700' : 'bg-gradient-to-br from-rose-500 to-rose-700']">
-                    <div class="absolute -top-6 -right-6 w-28 h-28 rounded-full bg-white/10"></div>
-                    <div class="absolute -bottom-8 -left-4 w-20 h-20 rounded-full bg-white/10"></div>
-                    <div class="relative flex items-center justify-between mb-4">
-                        <div class="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shadow-inner">
-                            <KeyRound v-if="resetModalType === 'resolve'" class="w-5 h-5 text-white" />
-                            <XCircle v-else class="w-5 h-5 text-white" />
-                        </div>
-                        <button type="button" @click="closeResetModal" :disabled="resetProcessing" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50">
-                            <X class="w-4 h-4 text-white" />
-                        </button>
-                    </div>
-                    <div class="relative">
-                        <h3 class="text-lg font-bold text-white leading-tight">{{ resetModalType === 'resolve' ? 'Set Password Baru' : 'Batalkan Permintaan?' }}</h3>
-                        <p class="text-xs text-white/80 mt-1 leading-relaxed">
-                            {{ resetModalType === 'resolve' ? 'Masukkan password baru untuk pengguna ini.' : 'Permintaan reset password akan dibatalkan.' }}
-                        </p>
-                    </div>
-                </div>
-
-                <!-- User card -->
-                <div class="px-6">
-                    <div class="relative -mt-4 rounded-xl p-4 shadow-md border border-gray-100 bg-white flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-violet-100 text-violet-700 font-bold flex items-center justify-center text-sm shrink-0">
-                            {{ selectedResetRequest.user?.name?.charAt(0)?.toUpperCase() || '?' }}
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <p class="text-sm font-bold text-[#2A0711] truncate">{{ selectedResetRequest.user?.name }}</p>
-                            <p class="text-xs text-[#8C7A81] truncate">{{ selectedResetRequest.user?.email }}</p>
-                        </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-semibold border border-violet-200">Reset Password</span>
-                    </div>
-                </div>
-
-                <!-- Form (only when resolve) -->
-                <div v-if="resetModalType === 'resolve'" class="px-6 pt-4 space-y-3">
-                    <div>
-                        <label class="block text-xs font-bold text-[#443339] mb-1.5">Password Baru <span class="text-rose-600">*</span></label>
-                        <input
-                            v-model="resetNewPassword"
-                            type="password"
-                            placeholder="Minimal 8 karakter"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD1D5] text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
-                        />
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-[#443339] mb-1.5">Konfirmasi Password <span class="text-rose-600">*</span></label>
-                        <input
-                            v-model="resetConfirmPassword"
-                            type="password"
-                            placeholder="Ulangi password baru"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD1D5] text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
-                        />
-                    </div>
-                    <div v-if="resetPasswordError" class="flex items-center gap-2 text-xs text-rose-600 bg-rose-50 rounded-lg px-3 py-2 border border-rose-200">
-                        <AlertTriangle class="w-3.5 h-3.5 flex-shrink-0" />
-                        {{ resetPasswordError }}
-                    </div>
-                </div>
-
-                <!-- Cancel warning -->
-                <div v-else class="px-6 pt-4">
-                    <div class="flex items-start gap-2.5 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-3 text-xs text-rose-800">
-                        <AlertTriangle class="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-rose-600" />
-                        <span>Permintaan akan ditandai <strong>dibatalkan</strong>. Pengguna dapat mengajukan permintaan baru kapanpun.</span>
-                    </div>
-                </div>
-
-                <!-- Footer buttons -->
-                <div class="px-6 pt-4 pb-6 flex items-center gap-3">
-                    <button type="button" @click="closeResetModal" :disabled="resetProcessing" class="flex-1 px-4 py-2.5 rounded-xl border border-[#DFD1D5] bg-white hover:bg-gray-50 text-sm font-semibold text-[#5A454C] transition-all cursor-pointer disabled:opacity-50">Batal</button>
-                    <button v-if="resetModalType === 'resolve'" type="button" @click="handleResolve" :disabled="resetProcessing" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-70">
-                        <svg v-if="resetProcessing" class="w-4 h-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-                        <KeyRound v-else class="w-4 h-4" />
-                        <span>{{ resetProcessing ? 'Menyimpan...' : 'Simpan Password Baru' }}</span>
-                    </button>
-                    <button v-else type="button" @click="handleCancelReset" :disabled="resetProcessing" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-70">
-                        <svg v-if="resetProcessing" class="w-4 h-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-                        <XCircle v-else class="w-4 h-4" />
-                        <span>{{ resetProcessing ? 'Memproses...' : 'Ya, Batalkan' }}</span>
-                    </button>
-                </div>
-
-            </div>
-            </Transition>
-        </div>
-        </Transition>
-    </Teleport>
 </template>

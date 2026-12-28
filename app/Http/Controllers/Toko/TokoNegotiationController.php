@@ -26,10 +26,12 @@ class TokoNegotiationController extends Controller
         }
 
         $validated = $request->validate([
-            'estimasi_usulan' => ['required', 'date'],
+            'estimasi_usulan' => ['required', 'date', 'after_or_equal:today'],
             'catatan' => ['required', 'string', 'max:1000'],
         ], [
             'estimasi_usulan.required' => 'Estimasi penyelesaian wajib ditentukan.',
+            'estimasi_usulan.date' => 'Format tanggal usulan tidak valid.',
+            'estimasi_usulan.after_or_equal' => 'Tanggal usulan tidak boleh berupa tanggal lampau.',
             'catatan.required' => 'Catatan / alasan penyesuaian tanggal wajib diisi.',
         ]);
 
@@ -85,8 +87,13 @@ class TokoNegotiationController extends Controller
 
         $validated = $request->validate([
             'action' => ['required', 'in:setuju,usul_balik'],
-            'estimasi_usulan' => ['required_if:action,usul_balik', 'nullable', 'date'],
+            'estimasi_usulan' => ['required_if:action,usul_balik', 'nullable', 'date', 'after_or_equal:today'],
             'catatan' => ['required_if:action,usul_balik', 'nullable', 'string', 'max:1000'],
+        ], [
+            'estimasi_usulan.required_if' => 'Tanggal usulan balik wajib diisi.',
+            'estimasi_usulan.date' => 'Format tanggal usulan balik tidak valid.',
+            'estimasi_usulan.after_or_equal' => 'Tanggal usulan tidak boleh berupa tanggal lampau.',
+            'catatan.required_if' => 'Catatan alasan usulan balik wajib diisi.',
         ]);
 
         DB::beginTransaction();

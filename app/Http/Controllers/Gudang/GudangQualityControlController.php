@@ -10,6 +10,7 @@ use App\Models\OrderStage;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -63,6 +64,13 @@ class GudangQualityControlController extends Controller
             'jumlah_lulus' => ['required', 'integer', 'min:0'],
             'jumlah_ditolak' => ['required', 'integer', 'min:0'],
             'catatan' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'jumlah_lulus.required' => 'Jumlah lulus wajib diisi.',
+            'jumlah_lulus.integer' => 'Jumlah lulus harus berupa angka bulat.',
+            'jumlah_lulus.min' => 'Jumlah lulus tidak boleh bernilai negatif.',
+            'jumlah_ditolak.required' => 'Jumlah ditolak wajib diisi.',
+            'jumlah_ditolak.integer' => 'Jumlah ditolak harus berupa angka bulat.',
+            'jumlah_ditolak.min' => 'Jumlah ditolak tidak boleh bernilai negatif.',
         ]);
 
         $user = Auth::user();
@@ -71,8 +79,13 @@ class GudangQualityControlController extends Controller
         $ditolak = (int) $validated['jumlah_ditolak'];
         $catatan = $validated['catatan'] ?? '-';
 
-        if (($lulus + $ditolak) > (int) $order->jumlah) {
-            return redirect()->back()->with('error', "Total tercatat melebihi jumlah pesanan ({$order->jumlah} pcs).");
+        $totalQc = $lulus + $ditolak;
+        $jumlahPesanan = (int) $order->jumlah;
+
+        if ($totalQc > $jumlahPesanan) {
+            throw ValidationException::withMessages([
+                'jumlah_lulus' => "Total jumlah lulus dan ditolak tidak boleh melebihi jumlah pesanan ({$jumlahPesanan} pcs).",
+            ]);
         }
 
         // Cari atau buat stage qc_gudang
