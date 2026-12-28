@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\PasswordResetRequest;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -42,29 +41,15 @@ class NotificationController extends Controller
                 return $log;
             });
 
-        // 3. Password reset requests (pending)
-        $passwordResetRequests = PasswordResetRequest::with('user')
-            ->pending()
-            ->latest()
-            ->get()
-            ->map(function ($req) {
-                $req->formatted_created_at = $req->created_at->isoFormat('D MMMM Y, HH:mm');
-                $req->time_ago = $req->created_at->diffForHumans();
-                return $req;
-            });
-
         $totalCount = $pendingUsers->total()
-            + $activityLogs->count()
-            + $passwordResetRequests->count();
+            + $activityLogs->count();
 
         return Inertia::render('Admin/Notifications/Index', [
             'pendingUsers'           => $pendingUsers,
             'activityLogs'           => $activityLogs,
-            'passwordResetRequests'  => $passwordResetRequests,
             'counts' => [
                 'pending'        => $pendingUsers->total(),
                 'activity'       => $activityLogs->count(),
-                'passwordReset'  => $passwordResetRequests->count(),
                 'total'          => $totalCount,
             ],
         ]);
