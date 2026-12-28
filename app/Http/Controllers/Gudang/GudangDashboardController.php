@@ -143,6 +143,72 @@ class GudangDashboardController extends Controller
             ];
         });
 
+        // Peringatan stok nyata dari database (berdasarkan pesanan aktif yang kekurangan bahan,
+        // lalu bahan yang habis/di bawah stok minimum)
+        $stockAlerts = [];
+        $shortMaterialIds = [];
+
+        $activeOrdersForStock = Order::with(['apparel.material'])
+            ->whereNotIn('status', ['selesai', 'dibatalkan'])
+            ->orderBy('target_selesai', 'asc')
+            ->get();
+
+        foreach ($activeOrdersForStock as $order) {
+            $check = $order->stock_check;
+            if ($check && !$check['is_sufficient']) {
+                $needed = round((float) $check['kebutuhan_total'], 2);
+                $available = round((float) $check['stok_tersedia'], 2);
+                $deficit = round(max(0, $needed - $available), 2);
+                $shortMaterialIds[] = $check['material_id'];
+
+                $stockAlerts[] = [
+                    'type' => 'order',
+                    'key' => "order-{$order->id}",
+                    'material_nama' => $check['material_nama'],
+                    'satuan' => $check['satuan'],
+                    'order_id_pesanan' => $order->id_pesanan,
+                    'order_customer' => $order->nama_customer,
+                    'order_jumlah' => (int) $order->jumlah,
+                    'kebutuhan_total' => $needed,
+                    'stok_tersedia' => $available,
+                    'kekurangan' => $deficit,
+                    'title' => "{$check['material_nama']} tidak mencukupi untuk {$order->id_pesanan}",
+                ];
+            }
+        }
+
+        // Tambahkan bahan yang habis/rendah (jika belum tercantum di peringatan pesanan)
+        $lowMaterials = Material::where(function ($q) {
+            $q->where('stok', '<=', 0)
+              ->orWhereColumn('stok', '<', 'stok_minimum');
+        })
+            ->orderBy('stok', 'asc')
+            ->get();
+
+        foreach ($lowMaterials as $mat) {
+            if (in_array($mat->id, $shortMaterialIds, true)) {
+                continue;
+            }
+            $available = round((float) $mat->stok, 2);
+            $minimum = round((float) $mat->stok_minimum, 2);
+            $deficit = round(max(0, $minimum - $available), 2);
+            $statusText = $available <= 0 ? 'habis' : 'rendah';
+
+            $stockAlerts[] = [
+                'type' => 'material',
+                'key' => "material-{$mat->id}",
+                'material_nama' => $mat->nama,
+                'satuan' => $mat->satuan,
+                'order_id_pesanan' => null,
+                'order_customer' => null,
+                'order_jumlah' => null,
+                'kebutuhan_total' => $minimum,
+                'stok_tersedia' => $available,
+                'kekurangan' => $deficit,
+                'title' => "Stok {$mat->nama} {$statusText}",
+            ];
+        }
+
         $konveksis = Konveksi::orderBy('nama')->get();
 
         return Inertia::render('Gudang/Dashboard', [
@@ -151,6 +217,7 @@ class GudangDashboardController extends Controller
             'metrics' => $metrics,
             'perlu_perhatian' => $perluPerhatian,
             'feed_aktivitas' => $feedAktivitas,
+            'stock_alerts' => $stockAlerts,
             'konveksis' => $konveksis,
         ]);
     }

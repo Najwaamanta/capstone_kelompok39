@@ -196,12 +196,6 @@ const deleteItem = (item) => {
                         <span class="text-slate-500">Stok habis</span>
                     </div>
                 </div>
-
-                <!-- Right Disclaimer Note Sesuai Figma -->
-                <div class="flex items-center gap-2 text-[11px] text-slate-400">
-                    <AlertTriangle class="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>Stok ditampilkan sebagai simulasi/lokal dan belum terhubung ke database real-time.</span>
-                </div>
             </div>
 
             <!-- Search Bar & Dropdown Filter Sesuai Figma -->
