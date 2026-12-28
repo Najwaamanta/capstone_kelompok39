@@ -48,10 +48,6 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
-    stock_alerts: {
-        type: Array,
-        default: () => [],
-    },
     konveksis: {
         type: Array,
         default: () => [],
@@ -61,12 +57,6 @@ const props = defineProps({
 const showDetailModal = ref(false);
 const selectedOrder = ref(null);
 const showStockModal = ref(false);
-const selectedStockAlert = ref(null);
-
-const openStockModal = (alert) => {
-    selectedStockAlert.value = alert;
-    showStockModal.value = true;
-};
 
 const openDetail = (orderItem) => {
     selectedOrder.value = orderItem.raw_order || orderItem;
@@ -312,39 +302,30 @@ const openDetail = (orderItem) => {
                 </div>
             </div>
 
-            <!-- Banner Peringatan Stok Real-time dari Database -->
-            <div v-if="stock_alerts.length > 0" class="space-y-3">
-                <div
-                    v-for="alert in stock_alerts"
-                    :key="alert.key"
-                    class="bg-[#FFFDF5] border border-amber-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs"
-                >
-                    <div class="flex items-start gap-3.5">
-                        <div class="w-9 h-9 rounded-xl bg-amber-100/70 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-                            <AlertTriangle class="w-5 h-5" />
-                        </div>
-                        <div>
-                            <h4 class="text-xs sm:text-sm font-bold text-slate-900">
-                                {{ alert.title }}
-                            </h4>
-                            <p v-if="alert.type === 'order'" class="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                                Dibutuhkan {{ alert.kebutuhan_total }} {{ alert.satuan }} &bull; Tersedia {{ alert.stok_tersedia }} {{ alert.satuan }} &bull; <span class="text-amber-700 font-semibold">Kekurangan {{ alert.kekurangan }} {{ alert.satuan }}</span>.
-                            </p>
-                            <p v-else class="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                                Stok saat ini {{ alert.stok_tersedia }} {{ alert.satuan }} &bull; Stok minimum {{ alert.kebutuhan_total }} {{ alert.satuan }}<span v-if="alert.kekurangan > 0"> &bull; <span class="text-amber-700 font-semibold">Kurang {{ alert.kekurangan }} {{ alert.satuan }} dari minimum</span></span>.
-                            </p>
-                        </div>
+            <!-- Banner Peringatan Stok Sesuai Figma -->
+            <div class="bg-[#FFFDF5] border border-amber-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-100/70 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                        <AlertTriangle class="w-5 h-5" />
                     </div>
+                    <div>
+                        <h4 class="text-xs sm:text-sm font-bold text-slate-900">
+                            Katun Combed 24s tidak mencukupi untuk ORD-2506-018
+                        </h4>
+                        <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                            Dibutuhkan 250 meter &bull; Tersedia 35 meter &bull; <span class="text-amber-700 font-semibold">Kekurangan 215 meter</span>. Mekanisme pengadaan tidak termasuk dalam prototype.
+                        </p>
+                    </div>
+                </div>
 
-                    <div class="shrink-0 sm:self-center">
-                        <button
-                            type="button"
-                            @click="openStockModal(alert)"
-                            class="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-50 transition shadow-2xs cursor-pointer"
-                        >
-                            Periksa stok
-                        </button>
-                    </div>
+                <div class="shrink-0 sm:self-center">
+                    <button
+                        type="button"
+                        @click="showStockModal = true"
+                        class="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-50 transition shadow-2xs cursor-pointer"
+                    >
+                        Periksa stok
+                    </button>
                 </div>
             </div>
         </div>
@@ -359,14 +340,14 @@ const openDetail = (orderItem) => {
 
         <!-- Modal Popup Periksa Stok -->
         <div
-            v-if="showStockModal && selectedStockAlert"
+            v-if="showStockModal"
             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
         >
             <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-150">
                 <button
                     type="button"
                     @click="showStockModal = false"
-                    class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+                    class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1 rounded-lg"
                 >
                     <X class="w-5 h-5" />
                 </button>
@@ -377,48 +358,45 @@ const openDetail = (orderItem) => {
                     </div>
                     <div>
                         <h3 class="text-base font-bold text-slate-900">Periksa Ketersediaan Stok</h3>
-                        <p class="text-xs text-slate-500">Status bahan baku dari database gudang</p>
+                        <p class="text-xs text-slate-500">Status bahan baku untuk produksi aktif</p>
                     </div>
                 </div>
 
                 <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs">
                     <div class="flex justify-between py-1 border-b border-slate-200/60">
                         <span class="text-slate-500">Nama Bahan:</span>
-                        <span class="font-bold text-slate-800">{{ selectedStockAlert.material_nama }}</span>
-                    </div>
-                    <div v-if="selectedStockAlert.type === 'order'" class="flex justify-between py-1 border-b border-slate-200/60">
-                        <span class="text-slate-500">Pesanan Terkait:</span>
-                        <span class="font-bold text-[#7A1228]">{{ selectedStockAlert.order_id_pesanan }} ({{ selectedStockAlert.order_customer }})</span>
+                        <span class="font-bold text-slate-800">Katun Combed 24s</span>
                     </div>
                     <div class="flex justify-between py-1 border-b border-slate-200/60">
-                        <span class="text-slate-500">{{ selectedStockAlert.type === 'order' ? 'Kebutuhan Produksi:' : 'Stok Minimum:' }}</span>
-                        <span class="font-semibold text-slate-700">{{ selectedStockAlert.kebutuhan_total }} {{ selectedStockAlert.satuan }}</span>
+                        <span class="text-slate-500">Pesanan Terkait:</span>
+                        <span class="font-bold text-[#7A1228]">ORD-2506-018 (Maison Aurelia)</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-slate-200/60">
+                        <span class="text-slate-500">Kebutuhan Produksi:</span>
+                        <span class="font-semibold text-slate-700">250 meter</span>
                     </div>
                     <div class="flex justify-between py-1 border-b border-slate-200/60">
                         <span class="text-slate-500">Stok Tersedia di Gudang:</span>
-                        <span class="font-bold text-rose-600">{{ selectedStockAlert.stok_tersedia }} {{ selectedStockAlert.satuan }}</span>
+                        <span class="font-bold text-rose-600">35 meter</span>
                     </div>
                     <div class="flex justify-between py-1">
                         <span class="text-slate-500 font-medium">Defisit / Kekurangan:</span>
-                        <span class="font-extrabold text-amber-700">{{ selectedStockAlert.kekurangan }} {{ selectedStockAlert.satuan }}</span>
+                        <span class="font-extrabold text-amber-700">215 meter</span>
                     </div>
                 </div>
 
-                <div class="mt-5 flex items-center justify-end gap-2">
+                <div class="mt-4 p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl text-[11px] text-amber-800">
+                    Catatan: Fitur modul pengadaan bahan baku lanjutan berada di luar cakupan alur prototype pesanan saat ini.
+                </div>
+
+                <div class="mt-5 flex justify-end">
                     <button
                         type="button"
                         @click="showStockModal = false"
-                        class="px-4 py-2 bg-slate-100 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-200 transition cursor-pointer"
+                        class="px-4 py-2 bg-[#7A1228] text-white font-bold text-xs rounded-xl hover:bg-[#630c1f] transition"
                     >
                         Tutup
                     </button>
-                    <Link
-                        href="/gudang/persediaan"
-                        class="px-4 py-2 bg-[#7A1228] text-white font-bold text-xs rounded-xl hover:bg-[#630c1f] transition inline-flex items-center gap-1.5"
-                    >
-                        <span>Buka Persediaan</span>
-                        <ExternalLink class="w-3.5 h-3.5" />
-                    </Link>
                 </div>
             </div>
         </div>

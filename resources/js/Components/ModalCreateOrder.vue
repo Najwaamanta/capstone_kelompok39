@@ -20,7 +20,15 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
-const today = new Date().toISOString().split('T')[0];
+const getLocalToday = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const today = ref(getLocalToday());
 
 const form = useForm({
     nama_customer: '',
@@ -28,6 +36,10 @@ const form = useForm({
     jumlah: '',
     target_selesai: '',
     catatan: '',
+});
+
+const isTargetDatePast = computed(() => {
+    return Boolean(form.target_selesai) && form.target_selesai < today.value;
 });
 
 const selectedApparel = computed(() => {
@@ -49,6 +61,11 @@ const closeModal = () => {
 };
 
 const submitOrder = () => {
+    today.value = getLocalToday();
+    if (form.target_selesai && form.target_selesai < today.value) {
+        form.setError('target_selesai', 'Target penyelesaian tidak boleh berupa tanggal lampau.');
+        return;
+    }
     form.post('/toko/orders', {
         preserveScroll: true,
         onSuccess: () => {
@@ -174,11 +191,11 @@ const submitOrder = () => {
                             v-model="form.target_selesai"
                             type="date"
                             :min="today"
-                            class="w-full px-4 py-2.5 rounded-xl border text-sm transition-all outline-hidden focus:ring-2 focus:ring-[#7A1228]/20 focus:border-[#7A1228]"
-                            :class="form.errors.target_selesai ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200 hover:border-slate-300'"
+                            class="w-full px-4 py-2.5 rounded-xl border text-sm transition-all outline-hidden focus:ring-2"
+                            :class="(isTargetDatePast || form.errors.target_selesai) ? 'border-rose-400 bg-rose-50/20 focus:ring-rose-200 focus:border-rose-500' : 'border-slate-200 hover:border-slate-300 focus:ring-[#7A1228]/20 focus:border-[#7A1228]'"
                         />
-                        <p v-if="form.errors.target_selesai" class="text-xs text-rose-600 mt-1">
-                            {{ form.errors.target_selesai }}
+                        <p v-if="isTargetDatePast || form.errors.target_selesai" class="text-xs text-rose-600 mt-1">
+                            {{ form.errors.target_selesai || 'Target penyelesaian tidak boleh berupa tanggal lampau.' }}
                         </p>
                     </div>
                 </div>

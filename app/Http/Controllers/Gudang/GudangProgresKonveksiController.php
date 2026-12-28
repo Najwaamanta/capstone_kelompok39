@@ -105,6 +105,8 @@ class GudangProgresKonveksiController extends Controller
                 ? $order->estimasi_gudang->format('Y-m-d')
                 : ($order->target_selesai ? $order->target_selesai->format('Y-m-d') : null));
 
+        $today = Carbon::today()->format('Y-m-d');
+        $existingStages = $order->stages()->get()->keyBy('tahap');
         $stagesByKey = collect($validated['stages'])->keyBy('tahap');
         $ordered = ['jahit', 'obras', 'packing'];
 
@@ -112,7 +114,16 @@ class GudangProgresKonveksiController extends Controller
             $st = $stagesByKey->get($key);
             if (!$st) continue;
             $name = $stageNames[$key];
+            $existing = $existingStages->get($key);
+            $oldMulai = $existing?->mulai ? Carbon::parse($existing->mulai)->format('Y-m-d') : null;
+            $oldSelesai = $existing?->estimasi_selesai ? Carbon::parse($existing->estimasi_selesai)->format('Y-m-d') : null;
 
+            if (!empty($st['mulai']) && $st['mulai'] !== $oldMulai && $st['mulai'] < $today) {
+                return redirect()->back()->with('error', "Tanggal mulai {$name} tidak boleh berupa tanggal lampau.");
+            }
+            if (!empty($st['estimasi_selesai']) && $st['estimasi_selesai'] !== $oldSelesai && $st['estimasi_selesai'] < $today) {
+                return redirect()->back()->with('error', "Estimasi selesai {$name} tidak boleh berupa tanggal lampau.");
+            }
             if (!empty($st['mulai']) && !empty($st['estimasi_selesai']) && $st['estimasi_selesai'] < $st['mulai']) {
                 return redirect()->back()->with('error', "Estimasi selesai {$name} tidak boleh lebih awal dari tanggal mulai.");
             }
